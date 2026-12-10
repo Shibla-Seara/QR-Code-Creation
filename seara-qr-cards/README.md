@@ -67,19 +67,26 @@ Run the tests with `pytest -q`.
 - Copy the **Directory (tenant) ID** into `AZURE_TENANT_ID` and the **Application (client) ID** into `AZURE_CLIENT_ID`.
 
 **2. API permissions → Microsoft Graph**
-- Delegated: `User.Read` (HR sign-in)
-- Application: `Mail.Send`. Then click **Grant admin consent**.
+- Delegated: `User.Read` (HR sign-in; usually already there).
+- **Do not add the `Mail.Send` application permission here.** It would let the app send as *any* mailbox. Sending is granted in step 4, limited to one mailbox.
+- Optional, for leaver detection only: Application `User.Read.All`. Then click **Grant admin consent**.
 
-**3. Shared sender mailbox:** create one, e.g. `hr-cards@...`, and set `MAIL_SENDER` to it. Set `MAIL_BACKEND=graph`.
+**3. Shared sender mailbox:** in the Exchange admin center, create a shared mailbox, e.g. `hr-cards@yourdomain.com`. Shared mailboxes need no licence. It must be in the **same Microsoft 365 tenant** as the app registration. Set `MAIL_SENDER` to it and `MAIL_BACKEND=graph`.
 
-**4. Lock down Mail.Send (strongly recommended).** Without this step, the app can send as *any* mailbox. In Exchange Online PowerShell:
+**4. Allow the app to send only from that mailbox (Exchange RBAC for Applications).** Run this in PowerShell as an Exchange administrator:
 ```powershell
-New-DistributionGroup -Name "Digital Cards Senders" -Type Security -Members hr-cards@yourdomain.com
-New-ApplicationAccessPolicy -AppId <AZURE_CLIENT_ID> -PolicyScopeGroupId "Digital Cards Senders" `
-  -AccessRight RestrictAccess -Description "Digital cards app can only send as hr-cards"
-Test-ApplicationAccessPolicy -AppId <AZURE_CLIENT_ID> -Identity hr-cards@yourdomain.com
+Install-Module ExchangeOnlineManagement -Scope CurrentUser   # first time only
+Connect-ExchangeOnline
+
+# AppId = Application (client) ID. ObjectId = Object ID from *Enterprise applications* (NOT App registrations)
+New-ServicePrincipal -AppId <APP_ID> -ObjectId <ENTERPRISE_APP_OBJECT_ID> -DisplayName "Seara Digital Cards"
+New-ManagementScope -Name "Seara Cards Sender" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'hr-cards@yourdomain.com'"
+New-ManagementRoleAssignment -App <APP_ID> -Role "Application Mail.Send" -CustomResourceScope "Seara Cards Sender"
+
+# Check: should say InScope = True for the sender mailbox, and False for any other mailbox
+Test-ServicePrincipalAuthorization -Identity <APP_ID> -Resource hr-cards@yourdomain.com
 ```
-(Microsoft also offers *RBAC for Applications* in Exchange Online as the newer way to do this. Either works.)
+The permission can take 30 minutes to 2 hours to take effect.
 
 **5. Finish up:** once Microsoft sign-in works, remove `LOCAL_ADMIN_PASSWORD`, or keep it as a strong break-glass password stored in your password vault.
 
