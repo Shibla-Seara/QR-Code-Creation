@@ -65,9 +65,19 @@ class Settings:
     azure_client_secret: str = field(default_factory=lambda: os.getenv("AZURE_CLIENT_SECRET", ""))
 
     # Email
-    mail_backend: str = field(default_factory=lambda: os.getenv("MAIL_BACKEND", "console"))  # console | graph
+    mail_backend: str = field(default_factory=lambda: os.getenv("MAIL_BACKEND", "console").strip().lower())  # console | graph | smtp | resend
     mail_sender: str = field(default_factory=lambda: os.getenv("MAIL_SENDER", ""))  # shared mailbox UPN
     hr_notify_email: str = field(default_factory=lambda: os.getenv("HR_NOTIFY_EMAIL", ""))
+    mail_sender_name: str = field(default_factory=lambda: os.getenv("MAIL_SENDER_NAME", ""))
+
+    # SMTP (e.g. Gmail with an App Password). NOTE: Railway blocks SMTP on Trial/Hobby plans.
+    smtp_host: str = field(default_factory=lambda: os.getenv("SMTP_HOST", ""))
+    smtp_port: int = field(default_factory=lambda: int(os.getenv("SMTP_PORT", "587")))
+    smtp_username: str = field(default_factory=lambda: os.getenv("SMTP_USERNAME", ""))
+    smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD", ""))
+
+    # Resend (HTTPS email API, works on every Railway plan)
+    resend_api_key: str = field(default_factory=lambda: os.getenv("RESEND_API_KEY", ""))
 
     # Leaver detection via Microsoft Entra ID (needs Graph application permission User.Read.All)
     # off = disabled | report = email HR a list only | revoke = revoke automatically and email HR
