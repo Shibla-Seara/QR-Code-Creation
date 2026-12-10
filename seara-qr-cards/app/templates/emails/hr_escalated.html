@@ -1,0 +1,7 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+<p>The digital business card for <strong>{{ emp.full_name }}</strong> ({{ emp.email }}) was rejected {{ emp.rejection_count }} times and has been escalated.</p>
+<p>Last reasons: {{ (emp.last_rejection_reasons or '')|replace('\n', '; ') }}</p>
+<p>Please contact the employee directly, then grant one more attempt or edit the card yourself.</p>
+<p style="margin:24px 0"><a href="{{ link }}" style="background:{{ settings.brand_color }};color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:8px;display:inline-block">Open case</a></p>
+{% endblock %}

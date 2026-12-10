@@ -1,0 +1,66 @@
+{% from "_icons.html" import icon %}
+{% set website = emp.website or settings.company_website %}
+{% set address = emp.address or settings.company_address %}
+<div class="card-wrap">
+  <div class="card">
+    {% if emp.photo %}<img class="photo" src="{{ photo_url }}" alt="Photo of {{ emp.full_name }}">{% else %}<div class="photo"></div>{% endif %}
+    <div class="name">{{ emp.full_name }}</div>
+    <div class="title">{{ emp.job_title or "" }}{% if emp.job_title %}, at {% endif %}{{ settings.company_name }}</div>
+    {% if emp.full_name_ar or emp.job_title_ar %}
+    <div class="ar" lang="ar">
+      {% if emp.full_name_ar %}<div class="ar-name">{{ emp.full_name_ar }}</div>{% endif %}
+      {% if emp.job_title_ar %}<div>{{ emp.job_title_ar }}</div>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="quick">
+      {% if emp.mobile %}<a href="tel:{{ emp.mobile|replace(' ', '') }}">{{ icon('phone') }}Call</a>{% endif %}
+      <a href="mailto:{{ emp.email }}">{{ icon('mail') }}Email</a>
+      {% if whatsapp %}<a href="{{ whatsapp }}" target="_blank" rel="noopener">{{ icon('whatsapp') }}WhatsApp</a>
+      {% elif website %}<a href="{{ website }}" target="_blank" rel="noopener">{{ icon('globe') }}Website</a>{% endif %}
+    </div>
+
+    <hr>
+    <div class="contact">
+      {% if emp.mobile %}
+      <a href="tel:{{ emp.mobile|replace(' ', '') }}"><span class="ic">{{ icon('mobile') }}</span>
+        <span><div class="lbl">Mobile</div><div class="val">{{ emp.mobile }}</div></span></a>
+      {% endif %}
+      {% if emp.phone %}
+      <a href="tel:{{ emp.phone|replace(' ', '') }}"><span class="ic">{{ icon('phone') }}</span>
+        <span><div class="lbl">Office</div><div class="val">{{ emp.phone }}</div></span></a>
+      {% endif %}
+      <a href="mailto:{{ emp.email }}"><span class="ic">{{ icon('mail') }}</span>
+        <span><div class="lbl">Email</div><div class="val">{{ emp.email }}</div></span></a>
+      {% if website %}
+      <a href="{{ website }}" target="_blank" rel="noopener"><span class="ic">{{ icon('globe') }}</span>
+        <span><div class="lbl">Website</div><div class="val">{{ website|replace('https://', '')|replace('http://', '')|trim('/') }}</div></span></a>
+      {% endif %}
+    </div>
+    {% if address %}
+    <hr>
+    <a class="addr" href="https://www.google.com/maps/search/?api=1&query={{ address|urlencode }}" target="_blank" rel="noopener" style="text-decoration:none">
+      {{ icon('pin') }}<span>{{ address }}</span></a>
+    {% endif %}
+  </div>
+</div>
+{% set company_socials = settings.company_socials %}
+{% if emp.socials or company_socials %}
+<div class="social">
+  <h3>Social media</h3>
+  {% if emp.socials %}
+    {% if company_socials %}<div class="grp">{{ emp.full_name.split(' ')[0] }}</div>{% endif %}
+    <ul>{% for key, url in emp.socials %}
+      <li><span class="ic">{{ icon(key) }}</span><span class="nm">{{ SOCIAL_PLATFORMS[key][0] }}</span>
+        <a class="visit" href="{{ url }}" target="_blank" rel="noopener">Visit</a></li>{% endfor %}
+    </ul>
+  {% endif %}
+  {% if company_socials %}
+    <div class="grp">Follow {{ settings.company_name }}</div>
+    <ul>{% for key, url in company_socials %}
+      <li><span class="ic">{{ icon(key) }}</span><span class="nm">{{ SOCIAL_PLATFORMS[key][0] }}</span>
+        <a class="visit" href="{{ url }}" target="_blank" rel="noopener">Visit</a></li>{% endfor %}
+    </ul>
+  {% endif %}
+</div>
+{% endif %}

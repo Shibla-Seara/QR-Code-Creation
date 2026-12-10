@@ -1,0 +1,296 @@
+"""Business rules for the card lifecycle. Every state change is audited."""
+import logging
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..config import settings
+from ..models import REJECTION_REASONS, SOCIAL_FIELD, SOCIAL_PLATFORMS, AuditLog, Employee, Invite, Status, utcnow
+from ..templating import render
+from . import mailer
+from .cards import build_vcard, qr_card_png, vcard_filename
+
+
+log = logging.getLogger("workflow")
+
+
+class WorkflowError(ValueError):
+    pass
+
+
+def audit(db: Session, emp: Employee | None, actor: str, action: str, details: str | None = None) -> None:
+    db.add(AuditLog(employee_id=emp.id if emp else None, actor=actor, action=action, details=details))
+
+
+def _require(emp: Employee, *allowed: Status) -> None:
+    if emp.status_enum not in allowed:
+        raise WorkflowError(f"Action not allowed while card is '{emp.status_enum.label}'.")
+
+
+# ---------------------------------------------------------------- invites
+
+def _new_invite(db: Session, emp: Employee, purpose: str) -> Invite:
+    now = utcnow()
+    for inv in emp.invites:
+        if inv.used_at is None and inv.cancelled_at is None:
+            inv.cancelled_at = now
+    inv = Invite(employee=emp, purpose=purpose, expires_at=now + timedelta(hours=settings.invite_valid_hours))
+    db.add(inv)
+    db.flush()
+    return inv
+
+
+def form_link(inv: Invite) -> str:
+    return f"{settings.base_url}/f/{inv.token}"
+
+
+def _send_invite_email(emp: Employee, inv: Invite) -> bool:
+    html = render("emails/invite.html", emp=emp, link=form_link(inv), hours=settings.invite_valid_hours)
+    return mailer.send(mailer.Email(to=[emp.email], subject=f"Create your {settings.company_name} digital business card",
+                                    html=html))
+
+
+def invite_employee(db: Session, actor: str, *, email: str, full_name: str,
+                    department: str | None = None, employee_code: str | None = None) -> Employee:
+    email = email.strip().lower()
+    if not email or "@" not in email or not full_name.strip():
+        raise WorkflowError("Name and a valid email are required.")
+    existing = db.scalar(select(Employee).where(Employee.email == email, Employee.status != Status.REVOKED.value))
+    if existing:
+        raise WorkflowError(f"{email} already has a card ({existing.status_enum.label}).")
+    emp = Employee(email=email, full_name=full_name.strip(), department=(department or "").strip() or None,
+                   employee_code=(employee_code or "").strip() or None)
+    db.add(emp)
+    db.flush()
+    inv = _new_invite(db, emp, "initial")
+    audit(db, emp, actor, "invited", f"Invite sent to {email}")
+    db.commit()
+    _send_invite_email(emp, inv)
+    return emp
+
+
+def resend_invite(db: Session, emp: Employee, actor: str) -> Invite:
+    _require(emp, Status.INVITED, Status.REJECTED)
+    inv = _new_invite(db, emp, "initial" if emp.status_enum == Status.INVITED else "resubmit")
+    audit(db, emp, actor, "invite_resent")
+    db.commit()
+    if emp.status_enum == Status.INVITED:
+        _send_invite_email(emp, inv)
+    else:
+        _send_rejection_email(emp, inv)
+    return inv
+
+
+def find_invite(db: Session, token: str) -> Invite | None:
+    return db.scalar(select(Invite).where(Invite.token == token))
+
+
+# ---------------------------------------------------------------- submission
+
+SOCIAL_FIELDS = ("linkedin", "instagram", "facebook", "x_profile", "youtube", "tiktok")
+EMPLOYEE_FIELDS = ("full_name_ar", "job_title", "job_title_ar", "phone", "mobile", "whatsapp") + SOCIAL_FIELDS
+
+_FIELD_TO_PLATFORM = {v: k for k, v in SOCIAL_FIELD.items()}
+
+
+def normalize_social(field_name: str, value: str | None) -> str | None:
+    """Accept a full URL, a bare domain URL or just a username/@handle and return a clean https URL."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    platform = _FIELD_TO_PLATFORM[field_name]
+    label, base = SOCIAL_PLATFORMS[platform]
+    if " " in value or len(value) > 255:
+        raise WorkflowError(f"{label}: enter a profile link or username without spaces.")
+    lower = value.lower()
+    if lower.startswith("http://"):
+        value = "https://" + value[7:]
+        lower = value.lower()
+    if lower.startswith("https://"):
+        return value
+    if "." in value.split("/")[0] and "/" in value:  # e.g. instagram.com/seara
+        return "https://" + value
+    handle = value.lstrip("@").strip("/")
+    if not handle:
+        raise WorkflowError(f"{label}: enter a valid profile link or username.")
+    return base + handle
+
+
+def submit(db: Session, inv: Invite, data: dict, photo: tuple[bytes, str] | None) -> Employee:
+    if not inv.is_valid():
+        raise WorkflowError("This link has expired or was already used.")
+    emp = inv.employee
+    _require(emp, Status.INVITED, Status.REJECTED)
+    for key in EMPLOYEE_FIELDS:
+        val = (data.get(key) or "").strip()
+        if key in SOCIAL_FIELDS:
+            val = normalize_social(key, val)
+        setattr(emp, key, val or None)
+    if photo:
+        emp.photo, emp.photo_mime = photo
+    if not emp.photo:
+        raise WorkflowError("A profile photo is required.")
+    if not emp.job_title or not emp.mobile:
+        raise WorkflowError("Job title and mobile number are required.")
+    emp.status = Status.SUBMITTED.value
+    emp.submitted_at = utcnow()
+    emp.flagged_fields = None
+    inv.used_at = utcnow()
+    audit(db, emp, emp.email, "submitted", f"Attempt {emp.rejection_count + 1}")
+    db.commit()
+    if settings.hr_notify_email:
+        html = render("emails/hr_new_submission.html", emp=emp, link=f"{settings.base_url}/hr/employees/{emp.id}")
+        mailer.send(mailer.Email(to=[settings.hr_notify_email],
+                                 subject=f"Card pending approval: {emp.full_name}", html=html))
+    return emp
+
+
+# ---------------------------------------------------------------- decisions
+
+def approve(db: Session, emp: Employee, actor: str) -> None:
+    _require(emp, Status.SUBMITTED)
+    emp.status = Status.APPROVED.value
+    emp.approved_at = utcnow()
+    emp.approved_by = actor
+    emp.last_rejection_reasons = emp.last_rejection_comment = None
+    audit(db, emp, actor, "approved")
+    db.commit()
+    send_card_email(emp)
+
+
+def send_card_email(emp: Employee) -> bool:
+    from . import wallet
+    png = qr_card_png(emp.public_url, emp.full_name, scale=12)
+    attachments = [
+        mailer.Attachment("qr-inline.png", png, "image/png", content_id="qrcode"),
+        mailer.Attachment(f"QR - {emp.full_name}.png", png, "image/png"),
+        mailer.Attachment(vcard_filename(emp), build_vcard(emp).encode("utf-8"), "text/vcard"),
+    ]
+    apple_url = google_url = None
+    if settings.apple_wallet_enabled:
+        apple_url = f"{emp.public_url}/wallet/apple.pkpass"
+        try:
+            attachments.append(mailer.Attachment("BusinessCard.pkpass", wallet.build_pkpass(emp),
+                                                 "application/vnd.apple.pkpass"))
+        except wallet.WalletError as exc:
+            apple_url = None
+            log.warning("Apple pass not attached: %s", exc)
+    if settings.google_wallet_enabled:
+        google_url = f"{emp.public_url}/wallet/google"
+    html = render("emails/approved.html", emp=emp, card_url=emp.public_url, apple_url=apple_url, google_url=google_url)
+    return mailer.send(mailer.Email(
+        to=[emp.email],
+        subject=f"Your {settings.company_name} digital business card is ready",
+        html=html,
+        attachments=attachments,
+    ))
+
+
+def reject(db: Session, emp: Employee, actor: str, reason_codes: list[str], comment: str | None) -> None:
+    _require(emp, Status.SUBMITTED)
+    reason_codes = [c for c in reason_codes if c in REJECTION_REASONS]
+    comment = (comment or "").strip() or None
+    if not reason_codes:
+        raise WorkflowError("Select at least one rejection reason.")
+    if "other" in reason_codes and not comment:
+        raise WorkflowError("Add a comment when choosing 'Other'.")
+    emp.rejection_count += 1
+    emp.last_rejection_reasons = "\n".join(REJECTION_REASONS[c][0] for c in reason_codes)
+    emp.last_rejection_comment = comment
+    emp.flagged_fields = ",".join(sorted({REJECTION_REASONS[c][1] for c in reason_codes if REJECTION_REASONS[c][1]}))
+    details = "; ".join(REJECTION_REASONS[c][0] for c in reason_codes) + (f" | {comment}" if comment else "")
+
+    if emp.rejection_count >= settings.max_rejections:
+        emp.status = Status.ESCALATED.value
+        audit(db, emp, actor, "rejected", details)
+        audit(db, emp, "system", "escalated", f"Reached {settings.max_rejections} rejections")
+        db.commit()
+        html = render("emails/escalated.html", emp=emp)
+        mailer.send(mailer.Email(to=[emp.email], subject="Your digital business card request needs HR follow-up",
+                                 html=html))
+        if settings.hr_notify_email:
+            mailer.send(mailer.Email(to=[settings.hr_notify_email], subject=f"Escalated: {emp.full_name}",
+                                     html=render("emails/hr_escalated.html", emp=emp,
+                                                 link=f"{settings.base_url}/hr/employees/{emp.id}")))
+        return
+
+    emp.status = Status.REJECTED.value
+    inv = _new_invite(db, emp, "resubmit")
+    audit(db, emp, actor, "rejected", details)
+    db.commit()
+    _send_rejection_email(emp, inv)
+
+
+def _send_rejection_email(emp: Employee, inv: Invite) -> bool:
+    html = render("emails/rejected.html", emp=emp, link=form_link(inv), hours=settings.invite_valid_hours,
+                  remaining=settings.max_rejections - emp.rejection_count)
+    return mailer.send(mailer.Email(to=[emp.email], subject="Action needed: update your digital business card",
+                                    html=html))
+
+
+def reopen_escalated(db: Session, emp: Employee, actor: str) -> None:
+    """HR gives an escalated employee one more chance."""
+    _require(emp, Status.ESCALATED)
+    emp.rejection_count = settings.max_rejections - 1
+    emp.status = Status.REJECTED.value
+    inv = _new_invite(db, emp, "resubmit")
+    audit(db, emp, actor, "reopened", "One more attempt granted")
+    db.commit()
+    _send_rejection_email(emp, inv)
+
+
+# ---------------------------------------------------------------- lifecycle
+
+def revoke(db: Session, emp: Employee, actor: str, reason: str | None) -> None:
+    _require(emp, Status.APPROVED, Status.SUBMITTED, Status.REJECTED, Status.INVITED, Status.ESCALATED)
+    emp.status = Status.REVOKED.value
+    emp.revoke_reason = (reason or "").strip() or None
+    for inv in emp.invites:
+        if inv.used_at is None and inv.cancelled_at is None:
+            inv.cancelled_at = utcnow()
+    audit(db, emp, actor, "revoked", emp.revoke_reason)
+    db.commit()
+    from . import wallet
+    wallet.set_google_pass_state(emp, active=False)
+
+
+def reactivate(db: Session, emp: Employee, actor: str) -> None:
+    _require(emp, Status.REVOKED)
+    if not emp.approved_at:
+        raise WorkflowError("This card was never approved; send a new invite instead.")
+    clash = db.scalar(select(Employee).where(Employee.email == emp.email, Employee.id != emp.id,
+                                             Employee.status != Status.REVOKED.value))
+    if clash:
+        raise WorkflowError("Another active record exists for this email.")
+    emp.status = Status.APPROVED.value
+    emp.revoke_reason = None
+    audit(db, emp, actor, "reactivated")
+    db.commit()
+    from . import wallet
+    wallet.set_google_pass_state(emp, active=True)
+
+
+HR_EDITABLE = ("full_name", "full_name_ar", "job_title", "job_title_ar", "department", "employee_code",
+               "phone", "mobile", "whatsapp", "website", "address") + SOCIAL_FIELDS
+
+
+def hr_edit(db: Session, emp: Employee, actor: str, data: dict, photo: tuple[bytes, str] | None) -> None:
+    changes = []
+    for key in HR_EDITABLE:
+        if key not in data:
+            continue
+        new = (data.get(key) or "").strip() or None
+        if key in SOCIAL_FIELDS:
+            new = normalize_social(key, new)
+        if key == "full_name" and not new:
+            raise WorkflowError("Full name cannot be empty.")
+        if getattr(emp, key) != new:
+            changes.append(key)
+            setattr(emp, key, new)
+    if photo:
+        emp.photo, emp.photo_mime = photo
+        changes.append("photo")
+    if changes:
+        audit(db, emp, actor, "edited", ", ".join(changes))
+        db.commit()

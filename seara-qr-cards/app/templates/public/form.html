@@ -1,0 +1,103 @@
+{% extends "public/_base.html" %}
+{% block title %}Your digital business card | {{ settings.company_name }}{% endblock %}
+{% macro val(key) %}{{ values.get(key) if key in values else (emp[key] or "") }}{% endmacro %}
+{% macro flag(key) %}{% if key in emp.flagged %} flagged{% endif %}{% endmacro %}
+{% macro flagnote(key) %}{% if key in emp.flagged %}<div class="flag-note">HR asked you to fix this</div>{% endif %}{% endmacro %}
+{% block body %}
+<main class="form-shell">
+  <div class="brandbar"><span class="logo"><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"><span class="sub">Digital business card</span></span></div>
+  <div class="panel">
+    <h1>{% if inv.purpose == 'resubmit' %}Update your digital business card{% else %}Create your digital business card{% endif %}</h1>
+    <p class="muted">Hi {{ emp.full_name.split(' ')[0] }}, fill in the details below. HR will review your card before it goes live.
+      This link expires on {{ inv.expires_at|dt }} (Dubai time).</p>
+
+    {% if inv.purpose == 'resubmit' and emp.last_rejection_reasons %}
+    <div class="alert warn">
+      <strong>HR asked for these changes:</strong>
+      <ul style="margin:.4rem 0 0 1.1rem;padding:0">
+        {% for r in emp.last_rejection_reasons.split('\n') %}<li>{{ r }}</li>{% endfor %}
+      </ul>
+      {% if emp.last_rejection_comment %}<p style="margin:.5rem 0 0"><em>"{{ emp.last_rejection_comment }}"</em></p>{% endif %}
+      <p class="small" style="margin:.5rem 0 0">Attempt {{ emp.rejection_count + 1 }} of {{ settings.max_rejections }}.</p>
+    </div>
+    {% endif %}
+
+    {% for e in errors %}<div class="alert error">{{ e }}</div>{% endfor %}
+
+    <form method="post" enctype="multipart/form-data" novalidate id="cardform">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+      <h2 style="margin-top:1rem">Details from HR</h2>
+      <p class="small muted">If any of these are wrong, contact HR. You can't change them here.</p>
+      <div class="row">
+        <div><label>Full name</label><input type="text" value="{{ emp.full_name }}" readonly></div>
+        <div><label>Work email</label><input type="email" value="{{ emp.email }}" readonly></div>
+      </div>
+      {% if emp.department %}<label>Department</label><input type="text" value="{{ emp.department }}" readonly>{% endif %}
+
+      <h2 style="margin-top:1.5rem">Your card</h2>
+      <div class="{{ flag('photo') }}">
+        <label for="photo">Profile photo {% if not emp.photo %}*{% endif %}
+          <span class="hint">Professional headshot, plain background, JPG/PNG, max {{ settings.max_photo_mb }} MB</span></label>
+        {{ flagnote('photo') }}
+        <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+          <img id="preview" src="{% if emp.photo %}/f/{{ inv.token }}/photo{% endif %}" alt="" style="width:96px;height:96px;border-radius:18px;object-fit:cover;background:#eef0f5;{% if not emp.photo %}display:none{% endif %}">
+          <input class="file" type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" {% if not emp.photo %}required{% endif %}>
+        </div>
+        {% if emp.photo %}<p class="small muted">Your previous photo is kept unless you upload a new one.</p>{% endif %}
+      </div>
+
+      <div class="row">
+        <div class="{{ flag('job_title') }}"><label for="job_title">Job title *</label>{{ flagnote('job_title') }}
+          <input type="text" id="job_title" name="job_title" maxlength="150" required value="{{ val('job_title') }}" placeholder="e.g. Key Account Manager"></div>
+        <div><label for="job_title_ar">Job title in Arabic <span class="hint">optional</span></label>
+          <input type="text" id="job_title_ar" name="job_title_ar" dir="rtl" maxlength="150" value="{{ val('job_title_ar') }}"></div>
+      </div>
+      <div class="{{ flag('full_name_ar') }}"><label for="full_name_ar">Name in Arabic <span class="hint">optional</span></label>{{ flagnote('full_name_ar') }}
+        <input type="text" id="full_name_ar" name="full_name_ar" dir="rtl" maxlength="150" value="{{ val('full_name_ar') }}"></div>
+
+      <div class="row">
+        <div class="{{ flag('mobile') }}"><label for="mobile">Mobile number *</label>{{ flagnote('mobile') }}
+          <input type="tel" id="mobile" name="mobile" required maxlength="40" value="{{ val('mobile') }}" placeholder="+971 55 123 4567" pattern="\+?[0-9 ()-]{7,}"></div>
+        <div><label for="phone">Office phone <span class="hint">optional</span></label>
+          <input type="tel" id="phone" name="phone" maxlength="40" value="{{ val('phone') }}" placeholder="+971 4 123 4567" pattern="\+?[0-9 ()-]{7,}"></div>
+      </div>
+      <div class="row">
+        <div><label for="whatsapp">WhatsApp <span class="hint">optional, if different from mobile</span></label>
+          <input type="tel" id="whatsapp" name="whatsapp" maxlength="40" value="{{ val('whatsapp') }}" pattern="\+?[0-9 ()-]{7,}"></div>
+        <div></div>
+      </div>
+
+      <h2 style="margin-top:1.5rem">Social media <span class="hint" style="font-size:.85rem;font-weight:400;color:var(--muted)">optional, professional profiles only</span></h2>
+      <p class="small muted">Paste the profile link or just your username, e.g. <code>@yourname</code>.{% if settings.company_socials %} {{ settings.company_name }}'s official accounts are added to every card automatically.{% endif %}</p>
+      {% if 'linkedin' in emp.flagged or 'socials' in emp.flagged %}<div class="flag-note">HR asked you to check your social media links</div>{% endif %}
+      <div class="row">
+        {% for f, key, ph in [('linkedin','linkedin','https://www.linkedin.com/in/...'), ('instagram','instagram','@username'),
+                              ('facebook','facebook','facebook.com/username'), ('x_profile','x','@username'),
+                              ('youtube','youtube','@channel'), ('tiktok','tiktok','@username')] %}
+        <div class="{% if f in emp.flagged or 'socials' in emp.flagged %}flagged{% endif %}">
+          <label for="{{ f }}">{{ SOCIAL_PLATFORMS[key][0] }}</label>
+          <input type="text" id="{{ f }}" name="{{ f }}" maxlength="255" value="{{ val(f) }}" placeholder="{{ ph }}" autocomplete="off"></div>
+        {% endfor %}
+      </div>
+
+      <label class="check" style="margin-top:1.5rem"><input type="checkbox" name="consent" value="1" required>
+        <span>I confirm these details are correct, and I agree they can be shown on my public {{ settings.company_name }} digital business card.</span></label>
+
+      <p style="margin-top:1.5rem"><button class="btn green block" type="submit">Submit for HR review</button></p>
+    </form>
+  </div>
+</main>
+<script>
+  const input = document.getElementById('photo'), img = document.getElementById('preview');
+  input.addEventListener('change', () => {
+    const f = input.files[0];
+    if (!f) return;
+    if (f.size > {{ settings.max_photo_mb }} * 1024 * 1024) { alert('Photo is larger than {{ settings.max_photo_mb }} MB.'); input.value=''; return; }
+    img.src = URL.createObjectURL(f); img.style.display = 'block';
+  });
+  document.getElementById('cardform').addEventListener('submit', (e) => {
+    if (!e.target.checkValidity()) { e.preventDefault(); e.target.reportValidity(); }
+  });
+</script>
+{% endblock %}

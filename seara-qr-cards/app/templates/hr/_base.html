@@ -1,0 +1,22 @@
+{% extends "public/_base.html" %}
+{% block title %}{% block page_title %}HR{% endblock %} | {{ settings.company_name }} cards{% endblock %}
+{% block body %}
+<header class="topbar"><div class="inner">
+  <a class="logo" href="/hr"><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"><span class="sub">Digital cards</span></a>
+  <nav class="nav">
+    <a href="/hr" class="{% if active == 'dash' %}active{% endif %}">Employees</a>
+    <a href="/hr/invite" class="{% if active == 'invite' %}active{% endif %}">Invite</a>
+    {% if is_admin %}<a href="/hr/audit" class="{% if active == 'audit' %}active{% endif %}">Audit log</a>
+    <a href="/hr/export.csv">Export CSV</a>{% endif %}
+  </nav>
+  <div class="who">
+    <span>{{ user.name }} · {{ user.role|capitalize }}</span>
+    <form method="post" action="/hr/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn ghost sm" type="submit">Sign out</button></form>
+  </div>
+</div></header>
+<main class="page">
+  {% for f in flashes %}<div class="alert {{ f.kind }}">{{ f.message }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+{% endblock %}

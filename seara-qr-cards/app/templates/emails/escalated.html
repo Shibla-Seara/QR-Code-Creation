@@ -1,0 +1,8 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+<p>Hi {{ emp.full_name.split(' ')[0] }},</p>
+<p>Your digital business card still needs some changes:</p>
+<ul>{% for r in (emp.last_rejection_reasons or '').split('\n') if r %}<li>{{ r }}</li>{% endfor %}</ul>
+{% if emp.last_rejection_comment %}<p><em>HR comment: "{{ emp.last_rejection_comment }}"</em></p>{% endif %}
+<p>You've used all {{ settings.max_rejections }} online attempts, so HR will contact you directly to finish your card.</p>
+{% endblock %}

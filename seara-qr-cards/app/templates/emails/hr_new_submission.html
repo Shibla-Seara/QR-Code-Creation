@@ -1,0 +1,6 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+<p><strong>{{ emp.full_name }}</strong> ({{ emp.email }}{% if emp.department %}, {{ emp.department }}{% endif %}) has submitted a digital business card for approval.</p>
+<p>Attempt {{ emp.rejection_count + 1 }} of {{ settings.max_rejections }}.</p>
+<p style="margin:24px 0"><a href="{{ link }}" style="background:{{ settings.brand_color }};color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:8px;display:inline-block">Review card</a></p>
+{% endblock %}

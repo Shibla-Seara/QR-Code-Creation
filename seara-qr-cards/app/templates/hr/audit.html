@@ -1,0 +1,31 @@
+{% extends "hr/_base.html" %}
+{% set active = 'audit' %}
+{% block page_title %}Audit log{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Audit log</h1><span class="muted small">Latest 500 events, in Dubai time</span></div>
+<div class="panel">
+  <h2>Leaver check (Microsoft 365)</h2>
+  <p class="muted small">Checks every active card against Microsoft Entra ID. Cards whose account is disabled or deleted count as leavers.
+    Automatic schedule: <strong>{% if settings.directory_sync_enabled %}{{ settings.directory_sync_mode }}, every {{ settings.directory_sync_interval_hours|round(0)|int }} h{% else %}off{% endif %}</strong>.</p>
+  <div class="actions">
+    <form method="post" action="/hr/directory-sync"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="mode" value="report"><button class="btn ghost" type="submit">Check now (report only)</button></form>
+    <form method="post" action="/hr/directory-sync" onsubmit="return confirm('Revoke every card whose Microsoft 365 account is disabled or deleted?')">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="mode" value="revoke"><button class="btn red" type="submit">Check and revoke leavers</button></form>
+  </div>
+</div>
+<div class="panel">
+  <table>
+    <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Employee</th><th>Details</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td class="small">{{ r.created_at|dt }}</td><td class="small">{{ r.actor }}</td>
+        <td>{{ r.action|replace('_', ' ')|capitalize }}</td>
+        <td>{% if r.employee %}<a href="/hr/employees/{{ r.employee.id }}">{{ r.employee.full_name }}</a>{% else %}-{% endif %}</td>
+        <td class="small muted">{{ r.details or "" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

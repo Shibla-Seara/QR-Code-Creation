@@ -1,0 +1,25 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+<p><strong>Directory check result</strong></p>
+<p>{{ result.summary() }}.</p>
+{% if result.brake_applied %}
+<div style="background:#fff6e5;border:1px solid #f2d49a;border-radius:8px;padding:12px 16px;margin:12px 0">
+  The safety brake stopped automatic revocation because an unusually large number of cards would have been revoked at once. Please review the list, and check the Microsoft 365 connection settings.
+</div>
+{% endif %}
+{% if result.leavers %}
+<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px">
+  <tr style="background:#f3f5f9"><th align="left">Employee</th><th align="left">Microsoft 365</th><th align="left">Card</th></tr>
+  {% for emp, state in result.leavers %}
+  <tr style="border-bottom:1px solid #e4e7ee">
+    <td>{{ emp.full_name }}<br><span style="color:#6b7486">{{ emp.email }}</span></td>
+    <td>{{ 'Account disabled' if state == 'disabled' else 'Account not found' }}</td>
+    <td>{% if emp in result.revoked %}Revoked{% else %}<a href="{{ settings.base_url }}/hr/employees/{{ emp.id }}">Still active - review</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% if result.errors %}
+<p style="color:#6b7486;font-size:13px">Couldn't check {{ result.errors|length }} account(s) because of lookup errors. They were left unchanged: {{ result.errors|join(', ') }}</p>
+{% endif %}
+{% endblock %}

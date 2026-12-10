@@ -1,0 +1,28 @@
+{% extends "hr/_base.html" %}
+{% set active = 'dash' %}
+{% block page_title %}Edit {{ emp.full_name }}{% endblock %}
+{% macro field(key, label, type='text', hint='', dir='ltr') %}
+  <div><label for="{{ key }}">{{ label }} {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</label>
+  <input type="{{ type }}" id="{{ key }}" name="{{ key }}" dir="{{ dir }}" value="{{ emp[key] or '' }}"></div>
+{% endmacro %}
+{% block content %}
+<div class="page-head"><div><a href="/hr/employees/{{ emp.id }}" class="small">&larr; Back</a><h1 style="margin-top:.3rem">Edit card</h1></div></div>
+<div class="panel" style="max-width:820px">
+  <p class="muted small">Changes go live immediately on the existing QR code. No re-approval is needed, and every change is logged.</p>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="row">{{ field('full_name', 'Full name *') }}{{ field('full_name_ar', 'Arabic name', dir='rtl') }}</div>
+    <div class="row">{{ field('job_title', 'Job title') }}{{ field('job_title_ar', 'Arabic job title', dir='rtl') }}</div>
+    <div class="row">{{ field('department', 'Department') }}{{ field('employee_code', 'Employee ID') }}</div>
+    <div class="row">{{ field('mobile', 'Mobile', 'tel') }}{{ field('phone', 'Office phone', 'tel') }}</div>
+    <div class="row">{{ field('whatsapp', 'WhatsApp', 'tel') }}{{ field('linkedin', 'LinkedIn', hint='link or username') }}</div>
+    <div class="row">{{ field('instagram', 'Instagram', hint='link or @username') }}{{ field('facebook', 'Facebook') }}</div>
+    <div class="row">{{ field('x_profile', 'X (Twitter)', hint='link or @username') }}{{ field('youtube', 'YouTube') }}</div>
+    <div class="row">{{ field('tiktok', 'TikTok', hint='link or @username') }}<div></div></div>
+    <div class="row">{{ field('website', 'Website', 'url', 'blank = company default') }}{{ field('address', 'Address', hint='blank = company default') }}</div>
+    <label for="photo">Replace photo <span class="hint">optional</span></label>
+    <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp">
+    <p style="margin-top:1.25rem"><button class="btn green" type="submit">Save changes</button></p>
+  </form>
+</div>
+{% endblock %}

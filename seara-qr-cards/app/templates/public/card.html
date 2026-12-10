@@ -1,0 +1,18 @@
+{% extends "public/_base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ emp.full_name }} | {{ settings.company_name }}{% endblock %}
+{% block head %}
+<meta property="og:title" content="{{ emp.full_name }} - {{ settings.company_name }}">
+<meta property="og:description" content="{{ emp.job_title or '' }}">
+{% endblock %}
+{% block body_class %}public{% endblock %}
+{% block body %}
+<main class="public-shell">
+  <div class="public-logo"><span><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"></span></div>
+  {% include "public/_card.html" %}
+  <div class="footer-note">{{ settings.company_name }} digital business card</div>
+</main>
+<div class="save-bar">
+  <a class="btn" href="/c/{{ emp.slug }}/contact.vcf">{{ icon('save') }} Save contact</a>
+</div>
+{% endblock %}

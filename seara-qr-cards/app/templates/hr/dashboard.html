@@ -1,0 +1,49 @@
+{% extends "hr/_base.html" %}
+{% set active = 'dash' %}
+{% block page_title %}Employees{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Employee cards</h1>
+  <a class="btn green" href="/hr/invite">+ Invite employee</a>
+</div>
+
+<div class="stats">
+  <a class="stat {% if not status %}on{% endif %}" href="/hr"><div class="n">{{ counts.values()|sum }}</div><div class="l">All</div></a>
+  <a class="stat {% if status == 'submitted' %}on{% endif %}" href="/hr?status=submitted"><div class="n" style="color:#b07400">{{ counts.get('submitted', 0) }}</div><div class="l">Pending review</div></a>
+  <a class="stat {% if status == 'approved' %}on{% endif %}" href="/hr?status=approved"><div class="n" style="color:#0b6b47">{{ counts.get('approved', 0) }}</div><div class="l">Active cards</div></a>
+  <a class="stat {% if status == 'invited' %}on{% endif %}" href="/hr?status=invited"><div class="n">{{ counts.get('invited', 0) }}</div><div class="l">Invited</div></a>
+  <a class="stat {% if status == 'rejected' %}on{% endif %}" href="/hr?status=rejected"><div class="n" style="color:#9b2335">{{ counts.get('rejected', 0) }}</div><div class="l">Awaiting fix</div></a>
+  <a class="stat {% if status == 'escalated' %}on{% endif %}" href="/hr?status=escalated"><div class="n" style="color:#8b1e60">{{ counts.get('escalated', 0) }}</div><div class="l">Escalated</div></a>
+  <div class="stat"><div class="n">{{ total_scans }}</div><div class="l">Total card views</div></div>
+</div>
+
+<div class="panel">
+  <form method="get" style="display:flex;gap:.5rem;margin-bottom:1rem">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <input type="search" name="q" value="{{ q }}" placeholder="Search name, email, department or title">
+    <button class="btn ghost" type="submit">Search</button>
+  </form>
+  {% if employees %}
+  <table>
+    <thead><tr><th>Employee</th><th>Department</th><th>Status</th><th>Attempts</th><th>Views</th><th>Updated</th><th></th></tr></thead>
+    <tbody>
+    {% for e in employees %}
+      <tr>
+        <td><div class="person">
+          {% if e.photo %}<img class="avatar" src="/hr/employees/{{ e.id }}/photo" alt="">{% else %}<span class="avatar">{{ e.full_name[0] }}</span>{% endif %}
+          <div><strong>{{ e.full_name }}</strong><div class="small muted">{{ e.job_title or e.email }}</div></div></div></td>
+        <td>{{ e.department or "-" }}</td>
+        <td><span class="badge b-{{ e.status }}">{{ e.status_enum.label }}</span></td>
+        <td>{{ e.rejection_count }}/{{ settings.max_rejections }}</td>
+        <td>{{ e.scan_count }}</td>
+        <td class="small muted">{{ e.updated_at|dt }}</td>
+        <td><a class="btn {% if e.status == 'submitted' %}green{% else %}ghost{% endif %} sm" href="/hr/employees/{{ e.id }}">{% if e.status == 'submitted' %}Review{% else %}Open{% endif %}</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">No employees here yet. <a href="/hr/invite">Invite the first one.</a></p>
+  {% endif %}
+</div>
+{% endblock %}

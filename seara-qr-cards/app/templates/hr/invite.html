@@ -1,0 +1,34 @@
+{% extends "hr/_base.html" %}
+{% set active = 'invite' %}
+{% block page_title %}Invite{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Invite employees</h1></div>
+<div class="detail">
+  <div class="panel">
+    <h2>Invite one employee</h2>
+    <p class="muted small">The employee gets an email with a secure link (valid {{ settings.invite_valid_hours }} hours, single use) to complete their card.</p>
+    <form method="post" action="/hr/invite">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <div class="row">
+        <div><label for="full_name">Full name *</label><input type="text" id="full_name" name="full_name" required maxlength="150"></div>
+        <div><label for="email">Work email *</label><input type="email" id="email" name="email" required maxlength="255"></div>
+      </div>
+      <div class="row">
+        <div><label for="department">Department</label><input type="text" id="department" name="department" maxlength="120"></div>
+        <div><label for="employee_code">Employee ID</label><input type="text" id="employee_code" name="employee_code" maxlength="50"></div>
+      </div>
+      <p style="margin-top:1.25rem"><button class="btn green" type="submit">Send invite</button></p>
+    </form>
+  </div>
+  <div class="panel">
+    <h2>Bulk invite (CSV)</h2>
+    <p class="muted small">Columns: <code>full_name, email, department, employee_code</code>.
+      <a href="/hr/invite/template.csv">Download template</a></p>
+    <form method="post" action="/hr/invite/bulk" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="file" name="file" accept=".csv,text/csv" required>
+      <p style="margin-top:1rem"><button class="btn" type="submit">Upload and send invites</button></p>
+    </form>
+  </div>
+</div>
+{% endblock %}

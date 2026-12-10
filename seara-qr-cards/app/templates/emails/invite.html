@@ -1,0 +1,11 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+<p>Hi {{ emp.full_name.split(' ')[0] }},</p>
+<p>HR has invited you to create your <strong>{{ settings.company_name }} digital business card</strong>. Contacts scan your QR code and can save your details straight to their phone.</p>
+<p>It takes about 3 minutes. Have a professional photo ready.</p>
+<p style="margin:28px 0;text-align:center">
+  <a href="{{ link }}" style="background:#00b67a;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:8px;display:inline-block">Create my card</a>
+</p>
+<p style="color:#6b7486;font-size:13px">This personal link works once and expires in {{ hours }} hours. Don't forward it.<br>
+If the button doesn't work, copy this link: <br><a href="{{ link }}" style="color:{{ settings.brand_color }};word-break:break-all">{{ link }}</a></p>
+{% endblock %}

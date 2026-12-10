@@ -1,0 +1,26 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+<p>Hi {{ emp.full_name.split(' ')[0] }},</p>
+<p>Good news: HR has approved your digital business card, and it's live now.</p>
+<p style="text-align:center;margin:24px 0">
+  <img src="cid:qrcode" width="240" alt="Your QR code" style="width:240px;height:auto;display:inline-block"><br>
+  <a href="{{ card_url }}" style="color:{{ settings.brand_color }};font-size:13px">{{ card_url }}</a>
+</p>
+{% if apple_url or google_url %}
+<p style="text-align:center;margin:8px 0 24px">
+  {% if apple_url %}<a href="{{ apple_url }}" style="background:#000000;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:8px;display:inline-block;margin:4px">Add to Apple Wallet</a>{% endif %}
+  {% if google_url %}<a href="{{ google_url }}" style="background:#1f1f1f;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:8px;display:inline-block;margin:4px">Add to Google Wallet</a>{% endif %}
+  <br><span style="color:#6b7486;font-size:12px">Open this email on your phone. Your card sits in your wallet, ready to show at meetings.</span>
+</p>
+{% endif %}
+<p><strong>How to use it</strong></p>
+<ul style="padding-left:20px;margin-top:0">
+  <li>Save the attached QR image to your phone's photos, or set it as your lock screen, so you can show it at meetings and events.</li>
+  <li>Contacts scan it with their camera, open your card and tap <strong>Save contact</strong>.</li>
+  <li>The attached <strong>.vcf</strong> file is your contact card. You can forward it by email or WhatsApp.</li>
+  <li>If your details change, ask HR. The same QR code will show the updated information.</li>
+</ul>
+<p style="text-align:center;margin:24px 0">
+  <a href="{{ card_url }}" style="background:{{ settings.brand_color }};color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:8px;display:inline-block">View my card</a>
+</p>
+{% endblock %}

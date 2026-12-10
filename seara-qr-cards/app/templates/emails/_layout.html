@@ -1,0 +1,17 @@
+<!doctype html>
+<html><body style="margin:0;padding:0;background:#f3f5f9;font-family:Segoe UI,Arial,sans-serif;color:#1d2433">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f9;padding:24px 0">
+<tr><td align="center">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden">
+    <tr><td style="background:#ffffff;padding:18px 28px;border-top:5px solid {{ settings.brand_color }};border-bottom:1px solid #f0f0f0">
+      <img src="cid:brandlogo" alt="{{ settings.company_name }}" height="44" style="height:44px;width:auto;display:block;border:0">
+    </td></tr>
+    <tr><td style="padding:28px;font-size:15px;line-height:1.6">
+      {% block content %}{% endblock %}
+    </td></tr>
+    <tr><td style="padding:16px 28px;background:#fafbfd;color:#6b7486;font-size:12px">
+      This is an automated message from the {{ settings.company_name }} HR digital business card system. If you weren't expecting it, please contact HR.
+    </td></tr>
+  </table>
+</td></tr></table>
+</body></html>

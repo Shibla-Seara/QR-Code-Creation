@@ -1,0 +1,145 @@
+{% extends "hr/_base.html" %}
+{% set active = 'dash' %}
+{% block page_title %}{{ emp.full_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a href="/hr" class="small">&larr; All employees</a>
+    <h1 style="margin-top:.3rem">{{ emp.full_name }} <span class="badge b-{{ emp.status }}" style="vertical-align:middle">{{ emp.status_enum.label }}</span></h1>
+  </div>
+  {% if is_admin %}<a class="btn ghost" href="/hr/employees/{{ emp.id }}/edit">Edit card</a>{% endif %}
+</div>
+
+<div class="detail">
+  <div>
+    {% if emp.status == 'submitted' %}
+    <div class="panel" style="border-color:#f2d49a">
+      <h2>Review this card</h2>
+      <p class="muted small">Check the preview on the right. Submitted {{ emp.submitted_at|dt }} · attempt {{ emp.rejection_count + 1 }} of {{ settings.max_rejections }}.</p>
+      <form method="post" action="/hr/employees/{{ emp.id }}/approve" style="margin-bottom:1rem">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button class="btn green" type="submit">Approve and email QR code</button>
+      </form>
+      <details>
+        <summary style="color:var(--danger)">Reject with reason</summary>
+        <form method="post" action="/hr/employees/{{ emp.id }}/reject" style="margin-top:.75rem">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <div class="reasons">
+            {% for code, (text, _f) in reasons.items() %}
+              <label class="check"><input type="checkbox" name="reasons" value="{{ code }}"> <span>{{ text }}</span></label>
+            {% endfor %}
+          </div>
+          <label for="comment">Comment to employee <span class="hint">required for "Other"</span></label>
+          <textarea id="comment" name="comment" rows="3" maxlength="1000" placeholder="e.g. Please use a photo with a plain light background."></textarea>
+          {% if emp.rejection_count + 1 >= settings.max_rejections %}
+            <div class="alert warn" style="margin-top:.75rem">This is the last attempt. Rejecting will escalate the case to HR instead of sending a new link.</div>
+          {% endif %}
+          <p style="margin-top:.75rem"><button class="btn red" type="submit">Reject and email employee</button></p>
+        </form>
+      </details>
+    </div>
+    {% endif %}
+
+    {% if emp.status == 'escalated' %}
+    <div class="panel" style="border-color:#efc2dd">
+      <h2>Escalated after {{ emp.rejection_count }} rejections</h2>
+      <p class="muted">Contact the employee directly. Then give them one more attempt, or edit the card yourself.</p>
+      <p class="small"><strong>Last reasons:</strong> {{ (emp.last_rejection_reasons or '')|replace('\n', '; ') }}{% if emp.last_rejection_comment %} - "{{ emp.last_rejection_comment }}"{% endif %}</p>
+      {% if is_admin %}
+      <form method="post" action="/hr/employees/{{ emp.id }}/reopen"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button class="btn" type="submit">Grant one more attempt</button></form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="panel">
+      <h2>Details</h2>
+      <dl class="kv">
+        <dt>Email</dt><dd>{{ emp.email }}</dd>
+        <dt>Employee ID</dt><dd>{{ emp.employee_code or "-" }}</dd>
+        <dt>Department</dt><dd>{{ emp.department or "-" }}</dd>
+        <dt>Job title</dt><dd>{{ emp.job_title or "-" }}{% if emp.job_title_ar %} · <span dir="rtl">{{ emp.job_title_ar }}</span>{% endif %}</dd>
+        <dt>Arabic name</dt><dd dir="auto">{{ emp.full_name_ar or "-" }}</dd>
+        <dt>Mobile</dt><dd>{{ emp.mobile or "-" }}</dd>
+        <dt>Office phone</dt><dd>{{ emp.phone or "-" }}</dd>
+        <dt>WhatsApp</dt><dd>{{ emp.whatsapp or "-" }}</dd>
+        <dt>Social media</dt><dd>{% for key, url in emp.socials %}<div><strong>{{ SOCIAL_PLATFORMS[key][0] }}:</strong> <a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></div>{% else %}-{% endfor %}</dd>
+        <dt>Card URL</dt><dd>{% if emp.status == 'approved' %}<a href="{{ emp.public_url }}" target="_blank">{{ emp.public_url }}</a>{% else %}<span class="muted">{{ emp.public_url }} (live after approval)</span>{% endif %}</dd>
+        <dt>Rejections</dt><dd>{{ emp.rejection_count }} of {{ settings.max_rejections }}</dd>
+        <dt>Card views</dt><dd>{{ emp.scan_count }} · contact saves: {{ emp.vcard_downloads }}</dd>
+        {% if emp.approved_at %}<dt>Approved</dt><dd>{{ emp.approved_at|dt }} by {{ emp.approved_by }}</dd>{% endif %}
+        {% if emp.revoke_reason %}<dt>Revoke reason</dt><dd>{{ emp.revoke_reason }}</dd>{% endif %}
+      </dl>
+    </div>
+
+    {% if invite_link %}
+    <div class="panel">
+      <h2>Active form link</h2>
+      <p class="small muted">Expires {{ active_invite.expires_at|dt }}. Share it manually if the email didn't arrive.</p>
+      <div class="copy"><input type="text" readonly value="{{ invite_link }}" id="invlink">
+        <button class="btn ghost sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('invlink').value);this.textContent='Copied'">Copy</button></div>
+    </div>
+    {% endif %}
+
+    <div class="panel">
+      <h2>Actions</h2>
+      <div class="actions">
+        {% if emp.status in ('invited', 'rejected') %}
+          <form method="post" action="/hr/employees/{{ emp.id }}/resend-invite"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button class="btn ghost" type="submit">Send a new link</button></form>
+        {% endif %}
+        {% if emp.status == 'approved' %}
+          <a class="btn ghost" href="/hr/employees/{{ emp.id }}/qr.png">Download QR (PNG)</a>
+          <a class="btn ghost" href="/hr/employees/{{ emp.id }}/qr.svg">Download QR (SVG, for print)</a>
+          {% if settings.apple_wallet_enabled %}<a class="btn ghost" href="/c/{{ emp.slug }}/wallet/apple.pkpass">Apple Wallet pass</a>{% endif %}
+          {% if settings.google_wallet_enabled %}<a class="btn ghost" href="/c/{{ emp.slug }}/wallet/google" target="_blank" rel="noopener">Google Wallet pass</a>{% endif %}
+          <form method="post" action="/hr/employees/{{ emp.id }}/resend-card"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button class="btn ghost" type="submit">Re-send QR email</button></form>
+        {% endif %}
+        {% if emp.status == 'revoked' and is_admin %}
+          <form method="post" action="/hr/employees/{{ emp.id }}/reactivate"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button class="btn" type="submit">Reactivate card</button></form>
+        {% endif %}
+      </div>
+      {% if emp.status != 'revoked' and is_admin %}
+      <details style="margin-top:1rem">
+        <summary style="color:var(--danger)">Revoke card (employee left, card replaced, etc.)</summary>
+        <form method="post" action="/hr/employees/{{ emp.id }}/revoke" style="margin-top:.75rem">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input type="text" name="reason" maxlength="300" placeholder="Reason (internal)">
+          <p style="margin-top:.6rem"><button class="btn red sm" type="submit">Revoke now</button></p>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <h2>History</h2>
+      <ul class="timeline">
+        {% for a in emp.audit %}
+          <li><strong>{{ a.action|replace('_', ' ')|capitalize }}</strong> · {{ a.actor }} · <span class="muted">{{ a.created_at|dt }}</span>
+            {% if a.details %}<div class="small muted">{{ a.details }}</div>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel" style="padding:1rem">
+      <h3 style="text-align:center">Card preview</h3>
+      {% if emp.job_title or emp.photo %}
+        <div class="phone">
+          {% set photo_url = '/hr/employees/' ~ emp.id ~ '/photo' %}
+          {% set whatsapp = None %}
+          <div style="padding:0 .9rem 1rem">{% include "public/_card.html" %}</div>
+        </div>
+      {% else %}
+        <p class="muted small" style="text-align:center">The preview appears once the employee submits their details.</p>
+      {% endif %}
+      {% if emp.status == 'approved' %}
+        <div style="text-align:center;margin-top:1rem"><img src="/hr/employees/{{ emp.id }}/qr.png" alt="QR code" style="width:160px;height:160px"></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

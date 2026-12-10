@@ -1,0 +1,17 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+<p>Hi {{ emp.full_name.split(' ')[0] }},</p>
+<p>Thanks for submitting your digital business card. HR needs a few changes before it can be approved:</p>
+<div style="background:#fff6e5;border:1px solid #f2d49a;border-radius:8px;padding:12px 16px;margin:16px 0">
+  <ul style="margin:0;padding-left:18px">
+    {% for r in (emp.last_rejection_reasons or '').split('\n') if r %}<li>{{ r }}</li>{% endfor %}
+  </ul>
+  {% if emp.last_rejection_comment %}<p style="margin:10px 0 0"><em>HR comment: "{{ emp.last_rejection_comment }}"</em></p>{% endif %}
+</div>
+<p>Your previous answers are saved. Just fix the highlighted items and submit again.</p>
+<p style="margin:28px 0;text-align:center">
+  <a href="{{ link }}" style="background:#00b67a;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:8px;display:inline-block">Update my card</a>
+</p>
+<p style="color:#6b7486;font-size:13px">You have {{ remaining }} attempt{{ '' if remaining == 1 else 's' }} left. This link expires in {{ hours }} hours.<br>
+If the button doesn't work, copy this link: <a href="{{ link }}" style="color:{{ settings.brand_color }};word-break:break-all">{{ link }}</a></p>
+{% endblock %}

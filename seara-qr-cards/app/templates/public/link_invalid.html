@@ -1,0 +1,11 @@
+{% extends "public/_base.html" %}
+{% block title %}Link expired | {{ settings.company_name }}{% endblock %}
+{% block body %}
+<main class="form-shell" style="padding-top:5rem">
+  <div class="panel" style="text-align:center">
+    <h1>This link has expired or was already used</h1>
+    <p class="muted">For security, each link works once and only for {{ settings.invite_valid_hours }} hours.
+      Please ask HR to send you a new link.</p>
+  </div>
+</main>
+{% endblock %}
