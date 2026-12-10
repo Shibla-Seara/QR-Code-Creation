@@ -1,0 +1,19 @@
+{% extends "me/_base.html" %}
+{% block page_title %}Enter code{% endblock %}
+{% block content %}
+<div style="max-width:440px;margin:3rem auto">
+  <div class="panel">
+    <h1>Check your email</h1>
+    <p class="muted">If <strong>{{ email }}</strong> can use the portal, we've sent it a 6-digit code. It expires in 10 minutes.
+      Check Spam/Junk if you can't see it.</p>
+    <form method="post" action="/me/verify">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label for="code">Sign-in code</label>
+      <input type="text" id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code"
+             pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
+      <p style="margin-top:1rem"><button class="btn block" type="submit">Sign in</button></p>
+    </form>
+    <p class="small muted">Wrong email or no code? <a href="/me/login">Start again</a>. If it still doesn't arrive, ask HR to check that your email is registered.</p>
+  </div>
+</div>
+{% endblock %}

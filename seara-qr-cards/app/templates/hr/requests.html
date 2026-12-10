@@ -1,0 +1,54 @@
+{% extends "hr/_base.html" %}
+{% set active = 'requests' %}
+{% block page_title %}Employee requests{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Employee requests</h1><span class="muted small">Requests employees send from their portal</span></div>
+
+<div class="panel">
+  <h2>Waiting for you ({{ pending|length }})</h2>
+  {% if pending %}
+  <table>
+    <thead><tr><th>Employee</th><th>Type</th><th>Message</th><th>Sent</th><th style="width:330px">Decision</th></tr></thead>
+    <tbody>
+    {% for r in pending %}
+      <tr>
+        <td><strong>{{ r.full_name }}</strong><div class="small muted">{{ r.email }}{% if r.department %} · {{ r.department }}{% endif %}{% if r.employee_code %} · {{ r.employee_code }}{% endif %}</div></td>
+        <td><span class="badge {% if r.kind == 'new' %}b-submitted{% else %}b-invited{% endif %}">{{ r.kind_label }}</span></td>
+        <td class="small" style="white-space:pre-line">{{ r.message or "-" }}</td>
+        <td class="small muted">{{ r.created_at|dt }}</td>
+        <td>
+          <form method="post" action="/hr/requests/{{ r.id }}/accept" style="margin-bottom:.4rem;display:flex;gap:.4rem">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            {% if r.kind == 'change' %}<input type="text" name="note" placeholder="Note to employee (optional)" maxlength="500">{% endif %}
+            <button class="btn green sm" type="submit">{% if r.kind == 'new' %}Accept &amp; send form{% else %}Mark done{% endif %}</button>
+          </form>
+          {% if r.kind == 'change' and r.employee_id %}<a class="small" href="/hr/employees/{{ r.employee_id }}/edit">Edit their card first &rarr;</a>{% endif %}
+          <details><summary class="small" style="color:var(--danger)">Decline</summary>
+            <form method="post" action="/hr/requests/{{ r.id }}/decline" style="display:flex;gap:.4rem;margin-top:.4rem">
+              <input type="hidden" name="csrf_token" value="{{ csrf }}">
+              <input type="text" name="note" placeholder="Reason (sent to employee)" maxlength="500" required>
+              <button class="btn red sm" type="submit">Decline</button>
+            </form></details>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Nothing waiting. Requests from the employee portal will appear here.</p>{% endif %}
+</div>
+
+{% if recent %}
+<div class="panel">
+  <h2>Recently handled</h2>
+  <table>
+    <thead><tr><th>Employee</th><th>Type</th><th>Result</th><th>By</th><th>When</th></tr></thead>
+    <tbody>{% for r in recent %}
+      <tr><td>{{ r.full_name }}<div class="small muted">{{ r.email }}</div></td><td>{{ r.kind_label }}</td>
+        <td><span class="badge {% if r.status == 'accepted' %}b-approved{% else %}b-rejected{% endif %}">{{ r.status|capitalize }}</span>
+          {% if r.decision_note %}<div class="small muted">{{ r.decision_note }}</div>{% endif %}</td>
+        <td class="small">{{ r.decided_by }}</td><td class="small muted">{{ r.decided_at|dt }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

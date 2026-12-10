@@ -95,6 +95,10 @@ def run_sync(db: Session, actor: str = SYSTEM_ACTOR, mode: str | None = None,
             result.revoked.append(emp)
 
     workflow.audit(db, None, actor, "directory_sync", result.summary())
+    if result.leavers:
+        from . import notify
+        notify.hr(db, f"Leaver check: {len(result.leavers)} possible leaver(s), {len(result.revoked)} revoked",
+                  result.summary(), "/hr/audit", "warning")
     db.commit()
 
     if (result.leavers or result.errors) and settings.hr_notify_email:

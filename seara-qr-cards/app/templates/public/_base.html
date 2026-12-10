@@ -9,8 +9,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&family=Noto+Kufi+Arabic:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="icon" type="image/png" href="/static/brand/favicon.png">
-  <meta name="theme-color" content="{{ settings.brand_color }}">
-  <style>:root { --brand: {{ settings.brand_color }}; --sun: {{ settings.brand_accent }}; }</style>
+  <meta name="theme-color" content="{% block theme_color %}{{ settings.page_color }}{% endblock %}">
+  <style>:root { --brand: {{ settings.brand_color }}; --sun: {{ settings.brand_accent }}; --page: {{ settings.page_color }}; }</style>
   {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">

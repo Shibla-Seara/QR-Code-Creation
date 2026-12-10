@@ -1,0 +1,16 @@
+{# Live unread counter: polls the count endpoint every 60 s and updates every [data-unread] badge #}
+<script>
+(function () {
+  const url = {{ count_url|tojson }};
+  function render(n) {
+    document.querySelectorAll('[data-unread]').forEach(el => { el.textContent = n > 99 ? '99+' : n; el.dataset.zero = n ? '0' : '1'; });
+    document.title = (n ? '(' + n + ') ' : '') + document.title.replace(/^\(\d+\+?\) /, '');
+  }
+  async function poll() {
+    try { const r = await fetch(url, {credentials: 'same-origin'}); if (r.ok) render((await r.json()).unread); } catch (e) {}
+  }
+  render({{ unread|int }});
+  setInterval(poll, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+})();
+</script>

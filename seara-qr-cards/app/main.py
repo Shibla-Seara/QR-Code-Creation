@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .db import init_db
-from .routes import auth, hr, public
+from .routes import auth, hr, portal, public
 from .security import LoginRequired
 from .services import directory_sync
 from .templating import templates
@@ -51,7 +51,7 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if settings.is_production:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    if request.url.path.startswith(("/hr", "/f/")):
+    if request.url.path.startswith(("/hr", "/f/", "/me")):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
 
@@ -59,6 +59,11 @@ async def security_headers(request: Request, call_next):
 @app.exception_handler(LoginRequired)
 async def login_required_handler(request: Request, _exc: LoginRequired):
     return RedirectResponse("/hr/login", status_code=303)
+
+
+@app.exception_handler(portal.EmployeeLoginRequired)
+async def employee_login_required_handler(request: Request, _exc):
+    return RedirectResponse("/me/login", status_code=303)
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -74,4 +79,5 @@ async def http_error_handler(request: Request, exc: StarletteHTTPException):
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 app.include_router(auth.router)
 app.include_router(hr.router)
+app.include_router(portal.router)
 app.include_router(public.router)

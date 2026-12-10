@@ -1,0 +1,7 @@
+{% extends "hr/_base.html" %}
+{% set active = 'notes' %}
+{% block page_title %}Notifications{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Notifications</h1><span class="muted small">Shared by the HR team · newest first</span></div>
+<div class="panel">{% include "_notifications.html" %}</div>
+{% endblock %}

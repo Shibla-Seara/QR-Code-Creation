@@ -13,3 +13,14 @@ os.environ.update({
     "MAIL_BACKEND": "console",
 })
 
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """All test requests share one client IP; reset the limiters so tests don't throttle each other."""
+    from app.security import form_limiter, login_limiter
+    login_limiter.hits.clear()
+    form_limiter.hits.clear()
+    yield

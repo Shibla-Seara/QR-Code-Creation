@@ -1,0 +1,15 @@
+{% extends "public/_base.html" %}
+{% block title %}{{ settings.company_name }} e-business cards{% endblock %}
+{% block body %}
+<main class="landing">
+  <div class="box">
+    <img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}">
+    <h1>E-business cards</h1>
+    <p class="muted">Choose how you want to sign in.</p>
+    <div class="choices">
+      <a href="/me/login"><strong>I'm an employee</strong><span>See my card, download my QR code, request a card</span></a>
+      <a href="/hr/login"><strong>I'm in HR</strong><span>Invite, review and approve cards</span></a>
+    </div>
+  </div>
+</main>
+{% endblock %}

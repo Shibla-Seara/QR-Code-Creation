@@ -6,9 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import REJECTION_REASONS, SOCIAL_FIELD, SOCIAL_PLATFORMS, AuditLog, Employee, Invite, Status, utcnow
+from ..models import (REJECTION_REASONS, SOCIAL_FIELD, SOCIAL_PLATFORMS, AuditLog, CardRequest, Employee, Invite,
+                      Status, utcnow)
 from ..templating import render
-from . import mailer
+from . import mailer, notify
 from .cards import build_vcard, qr_card_png, vcard_filename
 
 
@@ -65,6 +66,8 @@ def invite_employee(db: Session, actor: str, *, email: str, full_name: str,
     db.flush()
     inv = _new_invite(db, emp, "initial")
     audit(db, emp, actor, "invited", f"Invite sent to {email}")
+    notify.employee(db, email, "Your e-business card form is ready",
+                    "Fill in your details and upload a photo. HR will review your card.", "/me", "action")
     db.commit()
     _send_invite_email(emp, inv)
     return emp
@@ -74,6 +77,8 @@ def resend_invite(db: Session, emp: Employee, actor: str) -> Invite:
     _require(emp, Status.INVITED, Status.REJECTED)
     inv = _new_invite(db, emp, "initial" if emp.status_enum == Status.INVITED else "resubmit")
     audit(db, emp, actor, "invite_resent")
+    notify.employee(db, emp.email, "A new link to your card form is ready",
+                    f"It's valid for {settings.invite_valid_hours} hours.", "/me", "action")
     db.commit()
     if emp.status_enum == Status.INVITED:
         _send_invite_email(emp, inv)
@@ -138,6 +143,10 @@ def submit(db: Session, inv: Invite, data: dict, photo: tuple[bytes, str] | None
     emp.flagged_fields = None
     inv.used_at = utcnow()
     audit(db, emp, emp.email, "submitted", f"Attempt {emp.rejection_count + 1}")
+    notify.hr(db, f"{emp.full_name} submitted a card for review",
+              f"Attempt {emp.rejection_count + 1} of {settings.max_rejections}.", f"/hr/employees/{emp.id}", "action")
+    notify.employee(db, emp.email, "Card submitted - waiting for HR review",
+                    "You'll be notified when HR approves it or asks for changes.", "/me")
     db.commit()
     if settings.hr_notify_email:
         html = render("emails/hr_new_submission.html", emp=emp, link=f"{settings.base_url}/hr/employees/{emp.id}")
@@ -155,6 +164,8 @@ def approve(db: Session, emp: Employee, actor: str) -> None:
     emp.approved_by = actor
     emp.last_rejection_reasons = emp.last_rejection_comment = None
     audit(db, emp, actor, "approved")
+    notify.employee(db, emp.email, "Your e-business card is approved and live",
+                    "Download your QR code and add your card to your wallet.", "/me", "success")
     db.commit()
     send_card_email(emp)
 
@@ -205,6 +216,10 @@ def reject(db: Session, emp: Employee, actor: str, reason_codes: list[str], comm
         emp.status = Status.ESCALATED.value
         audit(db, emp, actor, "rejected", details)
         audit(db, emp, "system", "escalated", f"Reached {settings.max_rejections} rejections")
+        notify.hr(db, f"Escalated: {emp.full_name}", f"Rejected {emp.rejection_count} times. Last: {details}",
+                  f"/hr/employees/{emp.id}", "warning")
+        notify.employee(db, emp.email, "Your card needs HR follow-up",
+                        "HR will contact you directly to finish your card.", "/me", "warning")
         db.commit()
         html = render("emails/escalated.html", emp=emp)
         mailer.send(mailer.Email(to=[emp.email], subject="Your digital business card request needs HR follow-up",
@@ -218,6 +233,7 @@ def reject(db: Session, emp: Employee, actor: str, reason_codes: list[str], comm
     emp.status = Status.REJECTED.value
     inv = _new_invite(db, emp, "resubmit")
     audit(db, emp, actor, "rejected", details)
+    notify.employee(db, emp.email, "HR asked for changes to your card", details, "/me", "warning")
     db.commit()
     _send_rejection_email(emp, inv)
 
@@ -236,6 +252,7 @@ def reopen_escalated(db: Session, emp: Employee, actor: str) -> None:
     emp.status = Status.REJECTED.value
     inv = _new_invite(db, emp, "resubmit")
     audit(db, emp, actor, "reopened", "One more attempt granted")
+    notify.employee(db, emp.email, "You can update your card one more time", None, "/me", "action")
     db.commit()
     _send_rejection_email(emp, inv)
 
@@ -250,6 +267,8 @@ def revoke(db: Session, emp: Employee, actor: str, reason: str | None) -> None:
         if inv.used_at is None and inv.cancelled_at is None:
             inv.cancelled_at = utcnow()
     audit(db, emp, actor, "revoked", emp.revoke_reason)
+    notify.employee(db, emp.email, "Your e-business card has been deactivated",
+                    "Contact HR if you think this is a mistake.", "/me", "warning")
     db.commit()
     from . import wallet
     wallet.set_google_pass_state(emp, active=False)
@@ -266,6 +285,7 @@ def reactivate(db: Session, emp: Employee, actor: str) -> None:
     emp.status = Status.APPROVED.value
     emp.revoke_reason = None
     audit(db, emp, actor, "reactivated")
+    notify.employee(db, emp.email, "Your e-business card is active again", None, "/me", "success")
     db.commit()
     from . import wallet
     wallet.set_google_pass_state(emp, active=True)
@@ -293,4 +313,96 @@ def hr_edit(db: Session, emp: Employee, actor: str, data: dict, photo: tuple[byt
         changes.append("photo")
     if changes:
         audit(db, emp, actor, "edited", ", ".join(changes))
+        notify.employee(db, emp.email, "HR updated your e-business card",
+                        "Changed: " + ", ".join(c.replace("_", " ") for c in changes), "/me")
         db.commit()
+
+
+# ---------------------------------------------------------------- employee requests
+
+def active_card(db: Session, email: str) -> Employee | None:
+    return db.scalar(select(Employee).where(Employee.email == email.lower(), Employee.status != Status.REVOKED.value)
+                     .order_by(Employee.created_at.desc()))
+
+
+def pending_request(db: Session, email: str, kind: str | None = None) -> "CardRequest | None":
+    stmt = select(CardRequest).where(CardRequest.email == email.lower(), CardRequest.status == "pending")
+    if kind:
+        stmt = stmt.where(CardRequest.kind == kind)
+    return db.scalar(stmt)
+
+
+def create_request(db: Session, email: str, *, kind: str, full_name: str = "", department: str | None = None,
+                   employee_code: str | None = None, message: str | None = None) -> CardRequest:
+    email = email.strip().lower()
+    message = (message or "").strip()[:2000] or None
+    if kind not in ("new", "change"):
+        raise WorkflowError("Unknown request type.")
+    card = active_card(db, email)
+    if kind == "new":
+        if card:
+            raise WorkflowError("You already have a card. Use 'Request a change' instead.")
+        if not full_name.strip():
+            raise WorkflowError("Enter your full name.")
+    else:
+        if not card or card.status_enum != Status.APPROVED:
+            raise WorkflowError("You need an active card before requesting a change.")
+        if not message:
+            raise WorkflowError("Describe what should change on your card.")
+        full_name = card.full_name
+        department = card.department
+    if pending_request(db, email, kind):
+        raise WorkflowError("You already have a pending request. HR will get back to you.")
+    req = CardRequest(email=email, full_name=full_name.strip()[:150], kind=kind, message=message,
+                      department=(department or "").strip()[:120] or None,
+                      employee_code=(employee_code or "").strip()[:50] or None,
+                      employee_id=card.id if card else None)
+    db.add(req)
+    db.flush()
+    audit(db, card, email, "request_created", f"{req.kind_label}: {message or ''}".strip(": "))
+    notify.hr(db, f"New request: {req.kind_label} from {req.full_name}", message, "/hr/requests", "action")
+    notify.employee(db, email, f"Request sent to HR ({req.kind_label.lower()})",
+                    "You'll be notified when HR responds.", "/me")
+    db.commit()
+    if settings.hr_notify_email:
+        mailer.send(mailer.Email(to=[settings.hr_notify_email], subject=f"Card request: {req.kind_label} - {req.full_name}",
+                                 html=render("emails/hr_new_request.html", req=req,
+                                             link=f"{settings.base_url}/hr/requests")))
+    return req
+
+
+def _require_pending(req: CardRequest) -> None:
+    if req.status != "pending":
+        raise WorkflowError("This request was already handled.")
+
+
+def accept_request(db: Session, req: CardRequest, actor: str, note: str | None = None) -> Employee | None:
+    _require_pending(req)
+    note = (note or "").strip() or None
+    emp = None
+    if req.kind == "new":
+        emp = invite_employee(db, actor, email=req.email, full_name=req.full_name, department=req.department,
+                              employee_code=req.employee_code)
+        req.employee_id = emp.id
+    else:
+        notify.employee(db, req.email, "Your change request is done",
+                        note or "HR has updated your card. Your QR code stays the same.", "/me", "success")
+    req.status, req.decided_by, req.decided_at, req.decision_note = "accepted", actor, utcnow(), note
+    audit(db, emp or (db.get(Employee, req.employee_id) if req.employee_id else None), actor, "request_accepted",
+          req.kind_label + (f" | {note}" if note else ""))
+    db.commit()
+    return emp
+
+
+def decline_request(db: Session, req: CardRequest, actor: str, note: str) -> None:
+    _require_pending(req)
+    note = (note or "").strip()
+    if not note:
+        raise WorkflowError("Give the employee a reason for declining.")
+    req.status, req.decided_by, req.decided_at, req.decision_note = "declined", actor, utcnow(), note
+    audit(db, db.get(Employee, req.employee_id) if req.employee_id else None, actor, "request_declined",
+          f"{req.kind_label} | {note}")
+    notify.employee(db, req.email, f"Your request was declined ({req.kind_label.lower()})", note, "/me", "warning")
+    db.commit()
+    mailer.send(mailer.Email(to=[req.email], subject="Update on your e-business card request",
+                             html=render("emails/request_declined.html", req=req, link=f"{settings.base_url}/me")))

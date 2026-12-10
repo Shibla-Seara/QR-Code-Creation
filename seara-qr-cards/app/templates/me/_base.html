@@ -1,0 +1,24 @@
+{% extends "public/_base.html" %}
+{% block title %}{% block page_title %}My card{% endblock %} | {{ settings.company_name }}{% endblock %}
+{% block theme_color %}#ffffff{% endblock %}
+{% block body %}
+<header class="topbar"><div class="inner">
+  <a class="logo" href="/me"><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"><span class="sub">My e-business card</span></a>
+  {% if me %}
+  <nav class="nav">
+    <a href="/me" class="{% if active == 'card' %}active{% endif %}">My card</a>
+    <a href="/me/notifications" class="bell {% if active == 'notes' %}active{% endif %}" aria-label="Notifications">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 1 1 4 0 7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6M9 17v1a3 3 0 0 0 6 0v-1"/></svg>
+      Notifications<span class="count" data-unread data-zero="1">0</span></a>
+  </nav>
+  <div class="who"><span>{{ me.email }}</span>
+    <form method="post" action="/me/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn ghost sm" type="submit">Sign out</button></form></div>
+  {% endif %}
+</div></header>
+<main class="page" style="max-width:1100px">
+  {% for f in flashes %}<div class="alert {{ f.kind }}">{{ f.message }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+{% if me %}{% set count_url = '/me/notifications/count' %}{% include "_bell.html" %}{% endif %}
+{% endblock %}

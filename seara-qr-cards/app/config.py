@@ -36,6 +36,7 @@ class Settings:
         "COMPANY_ADDRESS", "725 Sheikh Zayed Rd AC01, Office 206-209, Dubai, United Arab Emirates"))
     brand_color: str = field(default_factory=lambda: os.getenv("BRAND_COLOR", "#E30613"))  # Seara red
     brand_accent: str = field(default_factory=lambda: os.getenv("BRAND_ACCENT", "#FFE600"))  # Seara yellow
+    page_color: str = field(default_factory=lambda: os.getenv("PAGE_COLOR", "#E9430F"))  # card page background (orange)
     brand_logo: str = field(default_factory=lambda: os.getenv("BRAND_LOGO", "brand/seara-logo.png"))  # under app/static
 
     # Company social media, shown as "Follow <company>" on every card (leave blank to hide)
@@ -46,6 +47,10 @@ class Settings:
     company_youtube: str = field(default_factory=lambda: os.getenv("COMPANY_YOUTUBE", ""))
     company_tiktok: str = field(default_factory=lambda: os.getenv("COMPANY_TIKTOK", ""))
     company_contact_email: str = field(default_factory=lambda: os.getenv("COMPANY_CONTACT_EMAIL", ""))
+
+    # Employee portal: who may sign in with an email code (comma-separated domains).
+    # People who already have a card or request can always sign in with their own email.
+    employee_email_domains: list[str] = field(default_factory=lambda: _list("EMPLOYEE_EMAIL_DOMAINS"))
 
     # Workflow rules
     invite_valid_hours: int = field(default_factory=lambda: int(os.getenv("INVITE_VALID_HOURS", "72")))

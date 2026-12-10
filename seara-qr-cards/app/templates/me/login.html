@@ -1,0 +1,21 @@
+{% extends "me/_base.html" %}
+{% block page_title %}Sign in{% endblock %}
+{% block content %}
+<div style="max-width:440px;margin:3rem auto">
+  <div class="panel">
+    <h1>Employee sign-in</h1>
+    <p class="muted">See your e-business card, download your QR code, or ask HR for a new card.</p>
+    {% if settings.sso_enabled %}
+      <p><a class="btn block" href="/me/login/microsoft">Sign in with Microsoft</a></p>
+      <p class="small muted" style="text-align:center">or get a code by email</p>
+    {% endif %}
+    <form method="post" action="/me/login">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label for="email">Work email</label>
+      <input type="email" id="email" name="email" required autocomplete="email" placeholder="name@company.com">
+      <p style="margin-top:1rem"><button class="btn block" type="submit">Email me a sign-in code</button></p>
+    </form>
+  </div>
+  <p class="small muted" style="text-align:center">HR team? <a href="/hr/login">HR sign-in</a></p>
+</div>
+{% endblock %}

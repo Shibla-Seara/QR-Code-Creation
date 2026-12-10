@@ -1,0 +1,16 @@
+{% if items %}
+<ul class="notes">
+  {% for n in items %}
+  <li class="k-{{ n.kind }} {% if is_unread(n, previous) %}unread{% endif %}">
+    <span class="dot"></span>
+    <div style="flex:1;min-width:0">
+      {% if n.link %}<a class="t" href="{{ n.link }}">{{ n.title }}</a>{% else %}<span class="t">{{ n.title }}</span>{% endif %}
+      {% if n.body %}<div class="b">{{ n.body }}</div>{% endif %}
+    </div>
+    <span class="when">{{ n.created_at|dt }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No notifications yet.</p>
+{% endif %}

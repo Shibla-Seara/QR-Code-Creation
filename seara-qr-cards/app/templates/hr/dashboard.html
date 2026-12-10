@@ -14,6 +14,7 @@
   <a class="stat {% if status == 'invited' %}on{% endif %}" href="/hr?status=invited"><div class="n">{{ counts.get('invited', 0) }}</div><div class="l">Invited</div></a>
   <a class="stat {% if status == 'rejected' %}on{% endif %}" href="/hr?status=rejected"><div class="n" style="color:#9b2335">{{ counts.get('rejected', 0) }}</div><div class="l">Awaiting fix</div></a>
   <a class="stat {% if status == 'escalated' %}on{% endif %}" href="/hr?status=escalated"><div class="n" style="color:#8b1e60">{{ counts.get('escalated', 0) }}</div><div class="l">Escalated</div></a>
+  <a class="stat" href="/hr/requests"><div class="n" style="color:var(--brand)">{{ pending_requests }}</div><div class="l">Employee requests</div></a>
   <div class="stat"><div class="n">{{ total_scans }}</div><div class="l">Total card views</div></div>
 </div>
 

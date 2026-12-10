@@ -54,7 +54,7 @@ def login_microsoft(request: Request):
     if not settings.sso_enabled:
         return RedirectResponse("/hr/login?error=Microsoft+sign-in+is+not+configured", status_code=303)
     flow = _msal_app().initiate_auth_code_flow(SSO_SCOPES, redirect_uri=f"{settings.base_url}/auth/callback")
-    request.session["auth_flow"] = flow
+    request.session["auth_flow"] = flow  # auth_target ("me" for employees) is kept in the session
     return RedirectResponse(flow["auth_uri"], status_code=303)
 
 
@@ -69,8 +69,14 @@ def auth_callback(request: Request, db: Session = Depends(get_db)):
         return RedirectResponse("/hr/login?error=Sign-in+failed", status_code=303)
     claims = result.get("id_token_claims") or {}
     if "error" in result or claims.get("tid") != settings.azure_tenant_id:
-        return RedirectResponse("/hr/login?error=Sign-in+failed", status_code=303)
+        target = request.session.pop("auth_target", "hr")
+        return RedirectResponse("/me/login" if target == "me" else "/hr/login?error=Sign-in+failed", status_code=303)
     email = (claims.get("preferred_username") or claims.get("email") or "").lower()
+    if request.session.pop("auth_target", "hr") == "me":
+        request.session["employee"] = {"email": email, "name": claims.get("name") or email}
+        audit(db, None, email, "employee_login", "microsoft")
+        db.commit()
+        return RedirectResponse("/me", status_code=303)
     if not role_for(email):
         return RedirectResponse("/hr/login?error=Your+account+does+not+have+HR+access", status_code=303)
     request.session.clear()

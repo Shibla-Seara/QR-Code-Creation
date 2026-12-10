@@ -179,3 +179,65 @@ SOCIAL_PLATFORMS = {
 }
 SOCIAL_FIELD = {"linkedin": "linkedin", "instagram": "instagram", "facebook": "facebook", "x": "x_profile",
                 "youtube": "youtube", "tiktok": "tiktok"}
+
+
+# ====================================================================== portal, requests, notifications
+
+class CardRequest(Base):
+    """An employee asking HR for a new e-business card, or for a change to their card."""
+    __tablename__ = "card_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    full_name: Mapped[str] = mapped_column(String(150))
+    department: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    employee_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    kind: Mapped[str] = mapped_column(String(20), default="new")  # new | change
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending | accepted | declined
+    decided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    employee_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+    @property
+    def kind_label(self) -> str:
+        return "New card" if self.kind == "new" else "Change to card"
+
+
+class Notification(Base):
+    """In-app notification. audience 'hr' = whole HR team; 'employee' = one person (recipient_email)."""
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    audience: Mapped[str] = mapped_column(String(10), index=True)  # hr | employee
+    recipient_email: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(30), default="info")  # info | success | warning | action
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    link: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class NotificationCursor(Base):
+    """When each person last opened their notifications (everything newer is unread)."""
+    __tablename__ = "notification_cursors"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    audience: Mapped[str] = mapped_column(String(10))
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LoginCode(Base):
+    """One-time 6-digit sign-in code for the employee portal (stored hashed)."""
+    __tablename__ = "login_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    code_hash: Mapped[str] = mapped_column(String(128))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

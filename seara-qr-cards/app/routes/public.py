@@ -149,9 +149,9 @@ def card_google_wallet(slug: str, db: Session = Depends(get_db)):
         raise HTTPException(503, "Google Wallet is temporarily unavailable.") from exc
 
 
-@router.get("/", include_in_schema=False)
-def root():
-    return RedirectResponse("/hr", status_code=303)
+@router.get("/", include_in_schema=False, response_class=HTMLResponse)
+def root(request: Request):
+    return templates.TemplateResponse(request, "public/landing.html")
 
 
 @router.get("/health", include_in_schema=False)

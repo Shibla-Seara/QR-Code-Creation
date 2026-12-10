@@ -2,15 +2,15 @@ import csv
 import io
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from ..models import REJECTION_REASONS, AuditLog, Employee, Status
+from ..models import REJECTION_REASONS, AuditLog, CardRequest, Employee, Status
 from ..security import ROLE_ADMIN, csrf_token, require_admin, require_user, verify_csrf
-from ..services import workflow
+from ..services import notify, workflow
 from ..services.cards import PhotoError, process_photo, qr_card_png, qr_png, qr_svg
 from ..templating import templates
 
@@ -21,9 +21,20 @@ def flash(request: Request, message: str, kind: str = "ok") -> None:
     request.session.setdefault("flash", []).append({"kind": kind, "message": message})
 
 
+def _badges(user: dict) -> dict:
+    from ..db import SessionLocal
+    from ..models import CardRequest
+    with SessionLocal() as db:
+        return {
+            "unread": notify.unread_count(db, notify.HR, user["email"]),
+            "pending_requests": db.scalar(select(func.count()).select_from(CardRequest)
+                                          .where(CardRequest.status == "pending")) or 0,
+        }
+
+
 def _ctx(request: Request, user: dict, **extra) -> dict:
     return {"user": user, "csrf": csrf_token(request), "flashes": request.session.pop("flash", []),
-            "is_admin": user["role"] == ROLE_ADMIN, **extra}
+            "is_admin": user["role"] == ROLE_ADMIN, **_badges(user), **extra}
 
 
 def _get(db: Session, emp_id: int) -> Employee:
@@ -265,3 +276,69 @@ def export_csv(user: dict = Depends(require_admin), db: Session = Depends(get_db
                     e.approved_at.isoformat() if e.approved_at else ""])
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": "attachment; filename=employee_cards.csv"})
+
+
+# ---------------------------------------------------------------- employee requests
+
+@router.get("/requests", response_class=HTMLResponse)
+def requests_page(request: Request, user: dict = Depends(require_user), db: Session = Depends(get_db)):
+    pending = db.scalars(select(CardRequest).where(CardRequest.status == "pending")
+                         .order_by(CardRequest.created_at)).all()
+    recent = db.scalars(select(CardRequest).where(CardRequest.status != "pending")
+                        .order_by(CardRequest.decided_at.desc()).limit(30)).all()
+    return templates.TemplateResponse(request, "hr/requests.html", _ctx(request, user, pending=pending, recent=recent))
+
+
+def _get_request(db: Session, req_id: int) -> CardRequest:
+    req = db.get(CardRequest, req_id)
+    if not req:
+        from fastapi import HTTPException
+        raise HTTPException(404, "Request not found")
+    return req
+
+
+@router.post("/requests/{req_id}/accept")
+def accept_request(request: Request, req_id: int, note: str = Form(""),
+                   user: dict = Depends(require_user), db: Session = Depends(get_db)):
+    req = _get_request(db, req_id)
+    try:
+        emp = workflow.accept_request(db, req, user["email"], note)
+        if emp:
+            flash(request, f"Accepted. {req.full_name} has been sent the card form.")
+            return _back(emp.id)
+        flash(request, "Marked as done. The employee has been notified.")
+    except workflow.WorkflowError as exc:
+        db.rollback()
+        flash(request, str(exc), "error")
+    return RedirectResponse("/hr/requests", status_code=303)
+
+
+@router.post("/requests/{req_id}/decline")
+def decline_request(request: Request, req_id: int, note: str = Form(""),
+                    user: dict = Depends(require_user), db: Session = Depends(get_db)):
+    req = _get_request(db, req_id)
+    try:
+        workflow.decline_request(db, req, user["email"], note)
+        flash(request, "Declined. The employee has been notified with your reason.")
+    except workflow.WorkflowError as exc:
+        db.rollback()
+        flash(request, str(exc), "error")
+    return RedirectResponse("/hr/requests", status_code=303)
+
+
+# ---------------------------------------------------------------- notifications
+
+@router.get("/notifications", response_class=HTMLResponse)
+def notifications_page(request: Request, user: dict = Depends(require_user), db: Session = Depends(get_db)):
+    items, previous = notify.latest(db, notify.HR, user["email"])
+    return templates.TemplateResponse(request, "hr/notifications.html", _ctx(
+        request, user, items=items, previous=previous, is_unread=notify.is_unread))
+
+
+@router.get("/notifications/count")
+def notifications_count(request: Request, db: Session = Depends(get_db)):
+    from ..security import current_user
+    user = current_user(request)
+    if not user:
+        return JSONResponse({"unread": 0}, status_code=401)
+    return {"unread": notify.unread_count(db, notify.HR, user["email"])}

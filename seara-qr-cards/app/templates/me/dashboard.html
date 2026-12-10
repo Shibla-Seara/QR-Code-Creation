@@ -1,0 +1,125 @@
+{% extends "me/_base.html" %}
+{% set active = 'card' %}
+{% block page_title %}My card{% endblock %}
+{% block content %}
+{% set st = card.status if card else None %}
+<div class="page-head">
+  {% set who = card.full_name if card else (me.name if me.name != me.email else '') %}
+  <div><h1>{% if who %}Hi {{ who.split(' ')[0] }}{% else %}Welcome{% endif %}</h1>
+    {% if card %}<span class="badge b-{{ card.status }}">{{ card.status_enum.label }}</span>{% endif %}</div>
+</div>
+
+<div class="detail">
+  <div>
+  {% if not card %}
+    <div class="panel">
+      <h2>You don't have an e-business card yet</h2>
+      {% if pending_new %}
+        <div class="alert warn">Your request was sent on {{ pending_new.created_at|dt }}. HR will review it, and you'll get a notification and an email with your card form.</div>
+      {% else %}
+        <p class="muted">Ask HR for one. Once they accept, you'll get a form to add your photo and details.</p>
+        <form method="post" action="/me/request">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <div class="row">
+            <div><label for="full_name">Full name *</label><input type="text" id="full_name" name="full_name" required maxlength="150"></div>
+            <div><label for="department">Department</label><input type="text" id="department" name="department" maxlength="120"></div>
+          </div>
+          <div class="row">
+            <div><label for="employee_code">Employee ID</label><input type="text" id="employee_code" name="employee_code" maxlength="50"></div>
+            <div><label>Work email</label><input type="email" value="{{ me.email }}" readonly></div>
+          </div>
+          <label for="message">Message to HR <span class="hint">optional</span></label>
+          <textarea id="message" name="message" rows="3" maxlength="2000" placeholder="e.g. I joined the Sales team this month and attend trade shows."></textarea>
+          <p style="margin-top:1rem"><button class="btn" type="submit">Request my e-business card</button></p>
+        </form>
+      {% endif %}
+    </div>
+  {% else %}
+    <div class="panel">
+      <h2>Progress</h2>
+      <ul class="steps">
+        <li class="done">Requested</li>
+        <li class="{{ 'done' if st in ('submitted','approved','rejected','escalated') else 'now' }}">Details submitted</li>
+        <li class="{{ 'done' if st == 'approved' else ('now' if st in ('submitted','rejected','escalated') else '') }}">HR review</li>
+        <li class="{{ 'done' if st == 'approved' else '' }}">Card live</li>
+      </ul>
+
+      {% if st in ('invited', 'rejected') %}
+        {% if st == 'rejected' %}
+          <div class="alert warn" style="margin-top:1rem"><strong>HR asked for changes:</strong>
+            <ul style="margin:.3rem 0 0 1.1rem;padding:0">{% for r in (card.last_rejection_reasons or '').split('\n') if r %}<li>{{ r }}</li>{% endfor %}</ul>
+            {% if card.last_rejection_comment %}<p style="margin:.4rem 0 0"><em>"{{ card.last_rejection_comment }}"</em></p>{% endif %}</div>
+        {% endif %}
+        {% if active_invite %}
+          <p style="margin-top:1rem"><a class="btn green" href="/f/{{ active_invite.token }}">{% if st == 'rejected' %}Fix and resubmit my card{% else %}Complete my card details{% endif %}</a></p>
+          <p class="small muted">This link expires {{ active_invite.expires_at|dt }}.</p>
+        {% else %}
+          <p class="muted" style="margin-top:1rem">Your form link has expired.</p>
+          <form method="post" action="/me/new-link"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button class="btn" type="submit">Get a new link</button></form>
+        {% endif %}
+      {% elif st == 'submitted' %}
+        <p class="muted" style="margin-top:1rem">Your card is with HR for review. You'll get a notification when it's approved or if anything needs changing.</p>
+      {% elif st == 'escalated' %}
+        <p class="muted" style="margin-top:1rem">HR will contact you directly to finish your card.</p>
+      {% elif st == 'approved' %}
+        <p class="muted" style="margin-top:1rem">Your card is live. Anyone who scans your QR code can save your contact.</p>
+      {% endif %}
+    </div>
+
+    {% if st == 'approved' %}
+    <div class="panel">
+      <h2>Share your card</h2>
+      <div class="copy"><input type="text" readonly value="{{ card.public_url }}" id="cardlink">
+        <button class="btn ghost sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('cardlink').value);this.textContent='Copied'">Copy link</button></div>
+      <div class="actions" style="margin-top:1rem">
+        <a class="btn" href="/me/qr.png">Download QR (PNG)</a>
+        <a class="btn ghost" href="/me/qr.svg">QR for print (SVG)</a>
+        <a class="btn ghost" href="/me/contact.vcf">Contact file (.vcf)</a>
+        <a class="btn ghost" href="{{ card.public_url }}" target="_blank" rel="noopener">Open my card</a>
+        {% if settings.apple_wallet_enabled %}<a class="btn ghost" href="/c/{{ card.slug }}/wallet/apple.pkpass">Apple Wallet</a>{% endif %}
+        {% if settings.google_wallet_enabled %}<a class="btn ghost" href="/c/{{ card.slug }}/wallet/google">Google Wallet</a>{% endif %}
+      </div>
+      <p class="small muted" style="margin-top:.75rem">Viewed {{ card.scan_count }} time(s) · saved to contacts {{ card.vcard_downloads }} time(s)</p>
+    </div>
+
+    <div class="panel">
+      <h2>Request a change</h2>
+      {% if pending_change %}
+        <div class="alert warn">Change request sent {{ pending_change.created_at|dt }}: "{{ pending_change.message }}". HR will update your card. Your QR code stays the same.</div>
+      {% else %}
+        <p class="muted small">New job title, phone number or photo? Tell HR what to change. Your QR code stays the same.</p>
+        <form method="post" action="/me/request-change">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <textarea name="message" rows="3" maxlength="2000" required placeholder="e.g. My new title is Senior Key Account Manager."></textarea>
+          <p style="margin-top:.75rem"><button class="btn" type="submit">Send to HR</button></p>
+        </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  {% endif %}
+
+  {% if requests %}
+    <div class="panel">
+      <h2>My requests</h2>
+      <ul class="timeline">{% for r in requests %}
+        <li><strong>{{ r.kind_label }}</strong> · <span class="badge {% if r.status == 'accepted' %}b-approved{% elif r.status == 'declined' %}b-rejected{% else %}b-submitted{% endif %}">{{ r.status|capitalize }}</span>
+          · <span class="muted">{{ r.created_at|dt }}</span>
+          {% if r.message %}<div class="small muted">{{ r.message }}</div>{% endif %}
+          {% if r.decision_note %}<div class="small"><strong>HR:</strong> {{ r.decision_note }}</div>{% endif %}</li>
+      {% endfor %}</ul>
+    </div>
+  {% endif %}
+  </div>
+
+  <div>
+    {% if card and (card.photo or card.job_title) %}
+    <div class="panel" style="padding:1rem">
+      <h3 style="text-align:center">{% if st == 'approved' %}My card{% else %}Preview{% endif %}</h3>
+      <div class="phone"><div style="padding:0 .9rem 1rem">{% include "public/_card.html" %}</div></div>
+      {% if st == 'approved' %}<div style="text-align:center;margin-top:1rem"><img src="/me/qr.png" alt="My QR code" style="width:200px;height:auto"></div>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
