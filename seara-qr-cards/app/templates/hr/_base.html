@@ -1,28 +1,25 @@
 {% extends "public/_base.html" %}
 {% block title %}{% block page_title %}HR{% endblock %} | {{ settings.company_name }} cards{% endblock %}
+{% block theme_color %}#ffffff{% endblock %}
 {% block body %}
-<header class="topbar"><div class="inner">
-  <a class="logo" href="/hr"><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"><span class="sub">Digital cards</span></a>
-  <nav class="nav">
-    <a href="/hr" class="{% if active == 'dash' %}active{% endif %}">Employees</a>
-    <a href="/hr/invite" class="{% if active == 'invite' %}active{% endif %}">Invite</a>
-    <a href="/hr/requests" class="{% if active == 'requests' %}active{% endif %}">Requests<span class="count" data-zero="{{ 0 if pending_requests else 1 }}">{{ pending_requests }}</span></a>
-    <a href="/hr/notifications" class="bell {% if active == 'notes' %}active{% endif %}" aria-label="Notifications">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 1 1 4 0 7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6M9 17v1a3 3 0 0 0 6 0v-1"/></svg>
-      Notifications<span class="count" data-unread data-zero="1">0</span></a>
-    {% if is_admin %}<a href="/hr/email" class="{% if active == 'email' %}active{% endif %}">Email</a>
-    <a href="/hr/audit" class="{% if active == 'audit' %}active{% endif %}">Audit log</a>
-    <a href="/hr/export.csv">Export CSV</a>{% endif %}
-  </nav>
-  <div class="who">
-    <span>{{ user.name }} · {{ user.role|capitalize }}</span>
-    <form method="post" action="/hr/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-      <button class="btn ghost sm" type="submit">Sign out</button></form>
-  </div>
-</div></header>
-<main class="page">
-  {% for f in flashes %}<div class="alert {{ f.kind }}">{{ f.message }}</div>{% endfor %}
-  {% block content %}{% endblock %}
-</main>
-{% set count_url = '/hr/notifications/count' %}{% include "_bell.html" %}
+{% set nav_items = [
+  ('/hr', 'users', 'Employees', 'dash', None),
+  ('/hr/invite', 'user-plus', 'Invite', 'invite', None),
+  ('/hr/requests', 'inbox', 'Requests', 'requests', pending_requests or None),
+  ('/hr/notifications', 'bell', 'Notifications', 'notes', None),
+] + ([
+  ('', '', 'Admin', '-', None),
+  ('/hr/email', 'mail', 'Email settings', 'email', None),
+  ('/hr/audit', 'list', 'Audit log', 'audit', None),
+  ('/hr/export.csv', 'download', 'Export CSV', 'export', None),
+] if is_admin else []) %}
+{% set shell_title = 'HR panel' %}
+{% set bell_href = '/hr/notifications' %}
+{% set user_label = user.name %}
+{% set user_sub = user.role|capitalize %}
+{% set logout_action = '/hr/logout' %}
+{% set count_url = '/hr/notifications/count' %}
+{% set appbar_title = self.page_title() %}
+{% set shell_content %}{% block content %}{% endblock %}{% endset %}
+{% include "_shell.html" %}
 {% endblock %}

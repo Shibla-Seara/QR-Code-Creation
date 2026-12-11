@@ -1,0 +1,39 @@
+{# Shared app shell: left sidebar + top bar with notification bell (top right).
+   Expects: nav_items = [(href, icon, label, key, badge)], active, bell_href, user_label, user_sub, logout_action, count_url, unread #}
+{% from "_icons.html" import icon %}
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar">
+    <a class="side-logo" href="{{ nav_items[0][0] }}"><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"><span>{{ shell_title }}</span></a>
+    <nav class="side-nav">
+      {% for href, ic, label, key, badge in nav_items %}
+        {% if key == '-' %}<div class="side-sep">{{ label }}</div>{% else %}
+        <a href="{{ href }}" class="{% if active == key %}active{% endif %}">{{ icon(ic) }}<span>{{ label }}</span>
+          {% if badge %}<span class="side-badge">{{ badge }}</span>{% endif %}</a>
+        {% endif %}
+      {% endfor %}
+    </nav>
+    <div class="side-foot small muted">{{ settings.company_name }} e-business cards</div>
+  </aside>
+  <div class="side-backdrop" onclick="document.getElementById('app').classList.remove('menu-open')"></div>
+  <div class="main">
+    <header class="appbar">
+      <div class="appbar-left">
+        <button class="icon-btn menu-btn" type="button" aria-label="Menu" onclick="document.getElementById('app').classList.toggle('menu-open')">{{ icon('menu') }}</button>
+        <h2 class="appbar-title">{{ appbar_title }}</h2>
+      </div>
+      <div class="appbar-right">
+        <a class="icon-btn bell-btn {% if active == 'notes' %}on{% endif %}" href="{{ bell_href }}" aria-label="Notifications" title="Notifications">
+          {{ icon('bell') }}<span class="bell-count" data-unread data-zero="1">0</span></a>
+        <div class="me-chip"><span class="avatar-sm">{{ (user_label or '?')[0]|upper }}</span>
+          <span class="me-text"><strong>{{ user_label }}</strong><span>{{ user_sub }}</span></span></div>
+        <form method="post" action="{{ logout_action }}" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button class="icon-btn" type="submit" aria-label="Sign out" title="Sign out">{{ icon('logout') }}</button></form>
+      </div>
+    </header>
+    <main class="page">
+      {% for f in flashes %}<div class="alert {{ f.kind }}">{{ f.message }}</div>{% endfor %}
+      {{ shell_content }}
+    </main>
+  </div>
+</div>
+{% include "_bell.html" %}
