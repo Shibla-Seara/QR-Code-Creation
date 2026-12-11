@@ -1,15 +1,17 @@
 {% extends "public/_base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}{{ emp.full_name }} | {{ settings.company_name }}{% endblock %}
+{% block title %}{{ emp.full_name }} | {{ emp.brand_info.name }}{% endblock %}
+{% block theme_color %}{{ emp.brand_info.color }}{% endblock %}
 {% block head %}
-<meta property="og:title" content="{{ emp.full_name }} - {{ settings.company_name }}">
+<meta property="og:title" content="{{ emp.full_name }} - {{ emp.brand_info.name }}">
+<style>:root { --page: {{ emp.brand_info.color }}; }</style>
 <meta property="og:description" content="{{ emp.job_title or '' }}">
 {% endblock %}
 {% block body_class %}public{% endblock %}
 {% block body %}
 <main class="public-shell">
   {% include "public/_card.html" %}
-  <div class="footer-note">{{ settings.company_name }} digital business card</div>
+  <div class="footer-note">{{ emp.brand_info.name }} digital business card</div>
 </main>
 <div class="save-bar">
   <a class="btn" href="/c/{{ emp.slug }}/contact.vcf">{{ icon('save') }} Save contact</a>

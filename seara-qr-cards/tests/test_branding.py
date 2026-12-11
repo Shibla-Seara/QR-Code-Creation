@@ -56,7 +56,7 @@ def test_social_links_on_card_and_vcard(monkeypatch):
         assert mailer.OUTBOX[-1].attachments[0].content_id == "brandlogo"
 
         form = c.get(link)
-        assert "Instagram" in form.text and "TikTok" in form.text
+        assert "LinkedIn" in form.text and "Instagram" not in form.text and "TikTok" not in form.text
         c.post(link, data={"csrf_token": _csrf(form.text), "job_title": "Brand Manager", "mobile": "+971500000001",
                            "consent": "1", "instagram": "@social.person", "x_profile": "socialperson",
                            "linkedin": "linkedin.com/in/socialperson"},
@@ -64,12 +64,14 @@ def test_social_links_on_card_and_vcard(monkeypatch):
         c.post(emp_url + "/approve", data={"csrf_token": _csrf(c.get(emp_url).text)})
         card_url = re.search(r"http://testserver(/c/[A-Za-z0-9]+)", mailer.OUTBOX[-1].html).group(1)
         card = c.get(card_url).text
-        assert "Social media" in card and "https://www.instagram.com/social.person" in card
-        assert "https://x.com/socialperson" in card and "Follow Seara" in card
-        assert "seara-logo.png" in card
+        # only LinkedIn is kept, shown in the contact list just above the address
+        assert "https://linkedin.com/in/socialperson" in card
+        assert card.index("https://linkedin.com/in/socialperson") < card.index('class="addr"')
+        assert "social.person" not in card and "x.com/socialperson" not in card
+        assert "Follow Seara" in card and "seara-logo.png" in card
         vcf = c.get(card_url + "/contact.vcf").text
-        assert "X-SOCIALPROFILE;TYPE=instagram:https://www.instagram.com/social.person" in vcf
-        assert "X-SOCIALPROFILE;TYPE=twitter:https://x.com/socialperson" in vcf
+        assert "X-SOCIALPROFILE;TYPE=linkedin:https://linkedin.com/in/socialperson" in vcf
+        assert "instagram" not in vcf and "twitter" not in vcf
         # downloads are branded
         assert c.get(emp_url + "/qr.png").headers["content-type"] == "image/png"
         assert b"data:image/png;base64" in c.get(emp_url + "/qr.svg").content

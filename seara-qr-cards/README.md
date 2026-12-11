@@ -34,6 +34,16 @@ Passwords are stored as salted scrypt hashes. Five wrong passwords lock the acco
 
 `/hr/qr` (Active) and `/hr/qr/archived` (Archived) list every card as a tile: the framed QR code, scan count, Download (PNG, or SVG for print from the ⋮ menu), the card link, **Edit content** (card details) and **Edit design** (code and frame colours; the QR link never changes, so printed codes keep working). Search by name, email, department or title and sort by created, updated, name or scans. **Archive** deactivates the card (scanning shows a "no longer active" page) and moves it to Archived, where **Restore** brings it back.
 
+## Brands (Seara, Friboi, JBS)
+
+Each card belongs to a brand, which sets its logo (on the card and in the QR centre), colour (card background, QR frame, wallet pass), company name and default website. HR picks the brand on **Invite** (or a `brand` column in the bulk CSV: `seara`, `friboi`, `jbs`) and can change it on **Edit card**. Employees can pick it when they request a card. The QR pages can be filtered by brand.
+
+Logos live in `app/static/brand/` as `seara-logo.png`, `friboi-logo.png` and `jbs-logo.png` (the Friboi and JBS files shipped are placeholders: replace them with the real logos, transparent PNG about 600 px wide). Colours, names, websites and logo paths are in `app/brands.py` and can be overridden with environment variables such as `BRAND_FRIBOI_COLOR` or `BRAND_JBS_WEBSITE`.
+
+## Stats
+
+`/hr/stats` shows active QR codes, total and unique scans for the last 7, 30 or 90 days or all time, a daily bar chart (total vs unique), and tables for operating systems, countries (with flags), cities and scans per QR code, each with Export as CSV. Every card view records the device OS (from the browser), a hashed visitor id for unique counts (the IP is never stored) and the country and city. Location comes from a Cloudflare `CF-IPCountry` header if present, otherwise from a free IP lookup after the page is sent (`GEOIP_LOOKUP`, default `https://ipwho.is/{ip}`; set `off` to disable). Link-preview bots (WhatsApp, Slack and so on) aren't counted. Scans from before this feature have only a per-card total, with no date, device or location.
+
 ## Branding
 
 Generated business cards use Seara orange `#FF5300` (Pantone 021 C): the card page background, icons and the frame around downloaded QR codes and wallet passes. The Seara logo sits just above the profile photo. Change it with `CARD_COLOR` (the old `PAGE_COLOR` variable is ignored, so delete it from Railway).

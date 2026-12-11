@@ -42,6 +42,9 @@ class Settings:
     # from an earlier deployment can't turn the cards red again.
     page_color: str = field(default_factory=lambda: os.getenv("CARD_COLOR", "#FF5300"))
     brand_logo: str = field(default_factory=lambda: os.getenv("BRAND_LOGO", "brand/seara-logo.png"))  # under app/static
+    # Logo shown on the business card above the photo. Drop the bilingual Seara / سيارا logo in as
+    # app/static/brand/seara-logo-card.png (transparent PNG) and it's used automatically.
+    card_logo_override: str = field(default_factory=lambda: os.getenv("CARD_LOGO", ""))
 
     # Company social media, shown as "Follow <company>" on every card (leave blank to hide)
     company_linkedin: str = field(default_factory=lambda: os.getenv("COMPANY_LINKEDIN", ""))
@@ -57,6 +60,11 @@ class Settings:
     employee_email_domains: list[str] = field(default_factory=lambda: _list("EMPLOYEE_EMAIL_DOMAINS"))
     # Minimum length for employee account passwords (sign-up page)
     min_password_length: int = field(default_factory=lambda: int(os.getenv("MIN_PASSWORD_LENGTH", "8")))
+
+    # Scan statistics: IP -> country/city lookup, done in the background after a card is opened.
+    # "{ip}" is replaced by the visitor's IP. Set GEOIP_LOOKUP=off to disable (then only a Cloudflare
+    # CF-IPCountry header, if present, gives the country). The IP itself is never stored.
+    geoip_lookup: str = field(default_factory=lambda: os.getenv("GEOIP_LOOKUP", "https://ipwho.is/{ip}").strip())
 
     # Workflow rules
     invite_valid_hours: int = field(default_factory=lambda: int(os.getenv("INVITE_VALID_HOURS", "72")))
@@ -109,6 +117,15 @@ class Settings:
     google_wallet_issuer_id: str = field(default_factory=lambda: os.getenv("GOOGLE_WALLET_ISSUER_ID", ""))
     google_wallet_service_account_json_base64: str = field(
         default_factory=lambda: os.getenv("GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_BASE64", ""))
+
+    @property
+    def card_logo(self) -> str:
+        from pathlib import Path
+        static = Path(__file__).parent / "static"
+        for candidate in (self.card_logo_override, "brand/seara-logo-card.png"):
+            if candidate and (static / candidate).is_file():
+                return candidate
+        return self.brand_logo
 
     @property
     def apple_wallet_enabled(self) -> bool:

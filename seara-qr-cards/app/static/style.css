@@ -107,10 +107,12 @@ details > summary { cursor: pointer; font-weight: 700; }
 
 /* ---------- phone frame for previews ---------- */
 .phone { width: 360px; max-width: 100%; margin: 0 auto; border: 10px solid #1b1f27; border-radius: 40px; overflow: hidden;
-  background: var(--page); height: 720px; overflow-y: auto; position: relative; }
+  background: linear-gradient(180deg, color-mix(in srgb, var(--page) 78%, #000) 0, var(--page) 300px) var(--page);
+  height: 720px; overflow-y: auto; position: relative; }
 
 /* ---------- public pages ---------- */
-.public { min-height: 100vh; background: var(--page); }
+.public { min-height: 100vh; background: var(--page);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--page) 78%, #000) 0, var(--page) 340px) var(--page); }
 .public-logo { display: flex; justify-content: center; padding-top: .25rem; }
 .public-logo span { background: #fff; border-radius: 999px; padding: .45rem 1.1rem; display: inline-flex; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
 .public-logo img { height: 34px; width: auto; }
@@ -123,13 +125,11 @@ details > summary { cursor: pointer; font-weight: 700; }
 .card-wrap { padding: 0; }
 /* Generated business cards use Seara orange (Pantone 021 C) for every accent */
 .public, .phone, .card-wrap, .social { --brand: var(--page); }
-.card-logo { display: flex; justify-content: center; margin: .25rem 0 96px; }
-.card-logo span { background: #fff; border-radius: 999px; padding: .5rem 1.25rem; display: inline-flex;
-  box-shadow: 0 4px 14px rgba(0,0,0,.14); }
-.card-logo img { height: 46px; width: auto; display: block; }
-.card { background: #fff; border-radius: 18px; padding: 100px 1.5rem 1.5rem; position: relative; text-align: center; }
-.card .photo { position: absolute; left: 50%; top: -80px; transform: translateX(-50%); width: 170px; height: 170px;
-  border-radius: 28px; object-fit: cover; background: #dde2ea; border: 5px solid #fff; box-shadow: 0 0 0 3px var(--sun); }
+.card-logo { display: flex; justify-content: center; margin: .5rem 0 74px; }
+.card-logo img { height: 78px; width: auto; display: block; filter: drop-shadow(0 3px 8px rgba(0,0,0,.18)); }
+.card { background: #fff; border-radius: 18px; padding: 72px 1.5rem 1.5rem; position: relative; text-align: center; }
+.card .photo { position: absolute; left: 50%; top: -60px; transform: translateX(-50%); width: 120px; height: 120px;
+  border-radius: 22px; object-fit: cover; background: #dde2ea; border: 5px solid #fff; box-shadow: 0 0 0 3px var(--sun); }
 .card .name { font-size: 1.55rem; font-weight: 800; margin: .2rem 0 .1rem; }
 .card .title { color: var(--muted); font-size: 1.02rem; }
 .card .ar { direction: rtl; font-family: "Noto Kufi Arabic", "Nunito", sans-serif; color: var(--muted); margin-top: .35rem; }
@@ -312,3 +312,35 @@ input[type=file] { max-width: 100%; min-width: 0; flex: 1; padding: .5rem; borde
 .qr-toolbar .btn svg, .qr-item .btn svg { width: 18px; height: 18px; flex: none; }
 .qr-item .qr-side .btn.sm { padding: .45rem .7rem; font-size: .92rem; }
 .page-head h1 svg { width: 28px; height: 28px; }
+
+/* ---------- stats ---------- */
+.stat-hero { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; padding: 1.5rem; }
+.stat-hero .l { font-weight: 700; color: var(--ink); }
+.stat-hero .n { font-size: 2rem; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .stat-hero { grid-template-columns: 1fr; gap: .75rem; } }
+.stat-filter { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin: 0 0 1.25rem; }
+.stat-filter label { margin: 0; font-weight: 700; }
+.stat-filter select { width: auto; min-width: 170px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 0 1.25rem; }
+@media (max-width: 560px) { .stat-grid { grid-template-columns: 1fr; } }
+.stat-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+.stat-head h2 { margin: 0; color: var(--ink); }
+.stat-head .btn svg { width: 16px; height: 16px; }
+.btn.outline { --brand: #FF5300; }
+.scroll-table { max-height: 340px; overflow-y: auto; }
+.stat-table thead th { position: sticky; top: 0; background: #fff3ec; color: #7a2800; }
+.stat-table td, .stat-table th { font-variant-numeric: tabular-nums; }
+.stat-table .flag { font-size: 1.15rem; vertical-align: -2px; }
+.pct { display: inline-block; width: 48px; height: 6px; border-radius: 3px; background: var(--bg); margin-right: .45rem; vertical-align: middle; overflow: hidden; }
+.pct i { display: block; height: 100%; background: #FF5300; border-radius: 3px; }
+.barchart { width: 100%; height: auto; display: block; --s1: #FF5300; --s2: #3A6FD8; }
+.legend { display: flex; gap: 1rem; font-size: .85rem; color: var(--muted); margin-bottom: .25rem; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; }
+.stat-grid .legend { --s1: #FF5300; --s2: #3A6FD8; }
+.barchart .grid { stroke: var(--line); stroke-width: 1; }
+.barchart .base { stroke: #c9ced8; stroke-width: 1; }
+.barchart .axis { fill: var(--muted); font-size: 14px; }
+.barchart .s1 { fill: var(--s1); } .barchart .s2 { fill: var(--s2); }
+.barchart .hit { fill: transparent; }
+.barchart .grp:hover .hit { fill: rgba(29,36,51,.05); }
+.brand-tag { margin-left: .35rem; font-size: .75rem; font-weight: 800; color: #fff; background: var(--bc, var(--page)); border-radius: 999px; padding: .1rem .55rem; }

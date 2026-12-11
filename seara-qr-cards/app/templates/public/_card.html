@@ -1,12 +1,13 @@
 {% from "_icons.html" import icon %}
-{% set website = emp.website or settings.company_website %}
+{% set brand = emp.brand_info %}
+{% set website = emp.website or brand.website %}
 {% set address = emp.address or settings.company_address %}
 <div class="card-wrap">
-  <div class="card-logo"><span><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"></span></div>
+  <div class="card-logo"><img src="/static/{{ brand.card_logo }}" alt="{{ brand.name }}"></div>
   <div class="card">
     {% if emp.photo %}<img class="photo" src="{{ photo_url }}" alt="Photo of {{ emp.full_name }}">{% else %}<div class="photo"></div>{% endif %}
     <div class="name">{{ emp.full_name }}</div>
-    <div class="title">{{ emp.job_title or "" }}{% if emp.job_title %}, at {% endif %}{{ settings.company_name }}</div>
+    <div class="title">{{ emp.job_title or "" }}{% if emp.job_title %}, at {% endif %}{{ brand.name }}</div>
     {% if emp.full_name_ar or emp.job_title_ar %}
     <div class="ar" lang="ar">
       {% if emp.full_name_ar %}<div class="ar-name">{{ emp.full_name_ar }}</div>{% endif %}
@@ -37,6 +38,10 @@
       <a href="{{ website }}" target="_blank" rel="noopener"><span class="ic">{{ icon('globe') }}</span>
         <span><div class="lbl">Website</div><div class="val">{{ website|replace('https://', '')|replace('http://', '')|trim('/') }}</div></span></a>
       {% endif %}
+      {% if emp.linkedin %}
+      <a href="{{ emp.linkedin }}" target="_blank" rel="noopener"><span class="ic">{{ icon('linkedin') }}</span>
+        <span><div class="lbl">LinkedIn</div><div class="val">{{ emp.linkedin|replace('https://', '')|replace('http://', '')|replace('www.', '')|trim('/') }}</div></span></a>
+      {% endif %}
     </div>
     {% if address %}
     <hr>
@@ -46,22 +51,12 @@
   </div>
 </div>
 {% set company_socials = settings.company_socials %}
-{% if emp.socials or company_socials %}
+{% if company_socials and brand.key == 'seara' %}
 <div class="social">
-  <h3>Social media</h3>
-  {% if emp.socials %}
-    {% if company_socials %}<div class="grp">{{ emp.full_name.split(' ')[0] }}</div>{% endif %}
-    <ul>{% for key, url in emp.socials %}
-      <li><span class="ic">{{ icon(key) }}</span><span class="nm">{{ SOCIAL_PLATFORMS[key][0] }}</span>
-        <a class="visit" href="{{ url }}" target="_blank" rel="noopener">Visit</a></li>{% endfor %}
-    </ul>
-  {% endif %}
-  {% if company_socials %}
-    <div class="grp">Follow {{ settings.company_name }}</div>
-    <ul>{% for key, url in company_socials %}
-      <li><span class="ic">{{ icon(key) }}</span><span class="nm">{{ SOCIAL_PLATFORMS[key][0] }}</span>
-        <a class="visit" href="{{ url }}" target="_blank" rel="noopener">Visit</a></li>{% endfor %}
-    </ul>
-  {% endif %}
+  <h3>Follow {{ settings.company_name }}</h3>
+  <ul>{% for key, url in company_socials %}
+    <li><span class="ic">{{ icon(key) }}</span><span class="nm">{{ SOCIAL_PLATFORMS[key][0] }}</span>
+      <a class="visit" href="{{ url }}" target="_blank" rel="noopener">Visit</a></li>{% endfor %}
+  </ul>
 </div>
 {% endif %}

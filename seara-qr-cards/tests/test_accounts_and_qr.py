@@ -275,3 +275,69 @@ def test_every_link_on_hr_and_portal_pages_works(domains):
             for action in set(re.findall(r'<form[^>]*method="post"[^>]*action="(/[^"]+)"', html)):
                 r = TestClient(app).post(action, data={}, follow_redirects=False)
                 assert r.status_code not in (404, 405), (page, action, r.status_code)
+
+
+def test_scan_tracking_and_stats_page(monkeypatch):
+    from app.services import scans
+    assert scans.detect_os("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)") == "iPhone"
+    assert scans.detect_os("Mozilla/5.0 (Linux; Android 14; Pixel 8)") == "Android"
+    assert scans.detect_os("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)") == "Mac OS X"
+    assert scans.detect_os("Mozilla/5.0 (Windows NT 10.0; Win64; x64)") == "Windows"
+    assert scans.flag("AE") == "🇦🇪"
+    monkeypatch.setattr(scans, "lookup", lambda ip: ("AE", "United Arab Emirates", "Dubai"))
+
+    hr = hr_client()
+    _approved_card(hr, "stats@example.com", "Stats Person")
+    card_url = re.search(r"http://testserver(/c/[A-Za-z0-9]+)", OUTBOX[-1].html).group(1)
+    pub = TestClient(app)
+    iphone = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", "x-forwarded-for": "5.5.5.5"}
+    android = {"user-agent": "Mozilla/5.0 (Linux; Android 14)", "x-forwarded-for": "6.6.6.6"}
+    pub.get(card_url, headers=iphone)
+    pub.get(card_url, headers=iphone)          # same visitor again: counts as a scan, not a new unique
+    pub.get(card_url, headers=android)
+    pub.get(card_url, headers={"user-agent": "WhatsApp/2.23 preview bot"})  # link previews are ignored
+
+    page = hr.get("/hr/stats?range=7").text
+    assert "Stats Person" in page and "iPhone" in page and "Android" in page
+    assert "United Arab Emirates" in page and "Dubai" in page and "🇦🇪" in page
+    for kind in ("os", "countries", "cities", "qr", "daily"):
+        r = hr.get(f"/hr/stats/{kind}.csv?range=all")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv"), kind
+    qr_csv = hr.get("/hr/stats/qr.csv?range=7").text
+    row = next(l for l in qr_csv.splitlines() if "Stats Person" in l)
+    assert ",3," in row  # 3 scans (bot excluded)
+    assert "Most scanned" in hr.get("/hr/qr").text and "First created" in hr.get("/hr/qr").text
+    assert hr.get("/hr/stats?range=all").status_code == 200 and hr.get("/hr/stats?range=junk").status_code == 200
+
+
+def test_brands_on_invite_card_qr_and_filters():
+    from app.brands import BRANDS
+    hr = hr_client()
+    assert 'name="brand"' in hr.get("/hr/invite").text and "Friboi" in hr.get("/hr/invite").text
+    r = _post(hr, "/hr/invite", "/hr/invite", full_name="Blair Campbell", email="blair@jbs.example", brand="jbs")
+    emp_url = r.headers["location"]
+    assert "JBS digital business card" in OUTBOX[-1].subject
+    link = re.search(r"http://testserver(/f/[A-Za-z0-9_\-]+)", OUTBOX[-1].html).group(1)
+    form = hr.get(link)
+    assert "jbs-logo.png" in form.text
+    hr.post(link, data={"csrf_token": _csrf(form.text), "job_title": "Sales", "mobile": "+971500000011", "consent": "1"},
+            files={"photo": ("p.jpg", _photo(), "image/jpeg")})
+    _post(hr, emp_url + "/approve", emp_url)
+    card_url = re.search(r"http://testserver(/c/[A-Za-z0-9]+)", OUTBOX[-1].html).group(1)
+    card = TestClient(app).get(card_url).text
+    assert f"--page: {BRANDS['jbs'].color}" in card and "jbs-logo.png" in card and "at JBS" in card
+    assert "ORG:JBS" in TestClient(app).get(card_url + "/contact.vcf").text
+    # QR frame uses the brand colour
+    import io
+    from PIL import Image
+    img = Image.open(io.BytesIO(hr.get(emp_url + "/qr.png").content)).convert("RGB")
+    assert "#%02X%02X%02X" % img.getpixel((img.width // 2, 5)) == BRANDS["jbs"].color
+    # brand filter on QR pages
+    assert "Blair Campbell" in hr.get("/hr/qr?brand=jbs").text
+    assert "Blair Campbell" not in hr.get("/hr/qr?brand=friboi").text
+    # HR can switch the brand on the edit page
+    _post(hr, emp_url + "/edit", emp_url + "/edit", full_name="Blair Campbell", email="blair@jbs.example", brand="friboi")
+    assert "at Friboi" in TestClient(app).get(card_url).text
+    # unknown brand is refused
+    _post(hr, emp_url + "/edit", emp_url + "/edit", full_name="Blair Campbell", email="blair@jbs.example", brand="nope")
+    assert "Unknown brand" in hr.get(emp_url + "/edit").text

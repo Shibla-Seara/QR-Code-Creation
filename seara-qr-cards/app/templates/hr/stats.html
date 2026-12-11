@@ -1,0 +1,98 @@
+{% extends "hr/_base.html" %}
+{% from "_icons.html" import icon %}
+{% set active = 'stats' %}
+{% block page_title %}Stats{% endblock %}
+{% block content %}
+{% set rk = s.range_key %}
+{% set rl = s.range_label|lower %}
+
+<div class="panel stat-hero">
+  <div><div class="l">Active QR codes</div><div class="n">{{ s.active_qr }}</div></div>
+  <div><div class="l">Total scans</div><div class="n">{{ s.total }}</div></div>
+  <div><div class="l">Unique scans</div><div class="n">{{ s.unique }}</div></div>
+</div>
+
+<form method="get" action="/hr/stats" class="stat-filter">
+  <label for="range">Date range</label>
+  <select id="range" name="range" onchange="this.form.submit()">
+    {% for key, (label, _) in s.ranges.items() %}<option value="{{ key }}" {% if key == rk %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <noscript><button class="btn sm" type="submit">Apply</button></noscript>
+  <span class="small muted">
+    {% if s.tracked_since %}Detailed tracking started {{ s.tracked_since|dt }}.{% else %}No scans tracked yet.{% endif %}
+    {% if rk == 'all' and s.all_time_views > s.total %} {{ s.all_time_views - s.total }} earlier scans are counted per card only (no date, device or location).{% endif %}
+  </span>
+</form>
+
+<div class="stat-grid">
+  <section class="panel">
+    <div class="stat-head"><h2>QR code scans ({{ rl }})</h2>
+      <a class="btn outline sm" href="/hr/stats/daily.csv?range={{ rk }}">{{ icon('download') }} Export as CSV</a></div>
+    {% set W, H, L, B, T = 640, 280, 44, 34, 12 %}
+    {% set pw, ph = W - L - 8, H - B - T %}
+    {% set n = s.series|length %}
+    {% set gw = pw / (n if n else 1) %}
+    {% set bw = [((gw - 6) / 2), 14]|min %}
+    {% set bw = [bw, 1.5]|max %}
+    <div class="legend"><span><i style="background:var(--s1)"></i>Total scans</span><span><i style="background:var(--s2)"></i>Unique scans</span></div>
+    <svg class="barchart" viewBox="0 0 {{ W }} {{ H }}" role="img" aria-label="Total and unique scans per {{ 'week' if s.step == 7 else 'day' }}, {{ rl }}">
+      {% for t in y_ticks %}
+        {% set y = T + ph - (t / y_max * ph) %}
+        <line x1="{{ L }}" x2="{{ W - 8 }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
+        <text x="{{ L - 8 }}" y="{{ y + 4 }}" text-anchor="end" class="axis">{{ t }}</text>
+      {% endfor %}
+      {% for d in s.series %}
+        {% set gx = L + loop.index0 * gw %}
+        {% set cx = gx + gw / 2 %}
+        <g class="grp">
+          <title>{{ d.day.strftime('%d %b %Y') }}{% if s.step == 7 %} (week){% endif %}: {{ d.total }} total, {{ d.unique }} unique</title>
+          <rect x="{{ gx }}" y="{{ T }}" width="{{ gw }}" height="{{ ph }}" class="hit"/>
+          {% for val, cls, x in [(d.total, 's1', cx - bw - 1), (d.unique, 's2', cx + 1)] %}
+            {% if val %}{% set h = [val / y_max * ph, 2]|max %}{% set y = T + ph - h %}{% set r = [4, h, bw / 2]|min %}
+            <path class="{{ cls }}" d="M{{ x }},{{ T + ph }} V{{ y + r }} Q{{ x }},{{ y }} {{ x + r }},{{ y }} H{{ x + bw - r }} Q{{ x + bw }},{{ y }} {{ x + bw }},{{ y + r }} V{{ T + ph }} Z"/>{% endif %}
+          {% endfor %}
+        </g>
+        {% if loop.index0 % label_every == 0 %}<text x="{{ cx }}" y="{{ H - 10 }}" text-anchor="middle" class="axis">{{ d.day.strftime('%d %b') }}</text>{% endif %}
+      {% endfor %}
+      <line x1="{{ L }}" x2="{{ W - 8 }}" y1="{{ T + ph }}" y2="{{ T + ph }}" class="base"/>
+    </svg>
+    <details class="small"><summary>Show as table</summary>
+      <div class="scroll-table"><table><thead><tr><th>{{ 'Week of' if s.step == 7 else 'Date' }}</th><th>Total</th><th>Unique</th></tr></thead><tbody>
+      {% for d in s.series|reverse %}<tr><td>{{ d.day.strftime('%d %b %Y') }}</td><td>{{ d.total }}</td><td>{{ d.unique }}</td></tr>{% endfor %}
+      </tbody></table></div></details>
+  </section>
+
+  {% macro breakdown(title, kind, rows, colname, flagged=False) %}
+  <section class="panel">
+    <div class="stat-head"><h2>{{ title }} ({{ rl }})</h2>
+      <a class="btn outline sm" href="/hr/stats/{{ kind }}.csv?range={{ rk }}">{{ icon('download') }} Export as CSV</a></div>
+    {% if rows %}
+    <div class="scroll-table"><table class="stat-table">
+      <thead><tr><th>#</th><th>{{ colname }}</th><th>Scans</th><th>%</th></tr></thead>
+      <tbody>{% for r in rows %}<tr><td>{{ r.rank }}</td>
+        <td>{% if flagged %}<span class="flag">{{ r.flag }}</span> {{ r.name }}{% else %}{{ r.key }}{% endif %}</td>
+        <td>{{ r.scans }}</td><td><span class="pct"><i style="width:{{ r.pct }}%"></i></span>{{ r.pct }}%</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted small">No data for this period yet.</p>{% endif %}
+  </section>
+  {% endmacro %}
+
+  {{ breakdown('Operating systems', 'os', s.os, 'Operating system') }}
+  {{ breakdown('Countries', 'countries', s.countries, 'Country', True) }}
+  {{ breakdown('Cities', 'cities', s.cities, 'City') }}
+</div>
+
+<section class="panel">
+  <div class="stat-head"><h2>Scans by QR code ({{ rl }})</h2>
+    <a class="btn outline sm" href="/hr/stats/qr.csv?range={{ rk }}">{{ icon('download') }} Export as CSV</a></div>
+  {% if s.by_qr %}
+  <div class="scroll-table"><table class="stat-table">
+    <thead><tr><th>ID</th><th>Name</th><th>Scans</th><th>%</th></tr></thead>
+    <tbody>{% for r in s.by_qr %}<tr><td><a href="/hr/employees/{{ r.emp.id }}">{{ r.emp.slug }}</a></td>
+      <td><a href="/hr/employees/{{ r.emp.id }}" style="color:inherit">{{ r.emp.full_name }}</a>{% if r.emp.status == 'revoked' %} <span class="badge b-revoked">Archived</span>{% endif %}</td>
+      <td>{{ r.scans }}</td><td><span class="pct"><i style="width:{{ r.pct }}%"></i></span>{{ r.pct }}%</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted small">No scans in this period yet.</p>{% endif %}
+</section>
+{% if s.total and s.located < s.total %}<p class="small muted">{{ s.total - s.located }} of {{ s.total }} scans have no location (lookup unavailable or a private network), so they show as “Unknown”.</p>{% endif %}
+{% endblock %}

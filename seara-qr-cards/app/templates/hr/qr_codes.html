@@ -14,6 +14,10 @@
     <input type="search" name="q" value="{{ q }}" placeholder="Search QR code" aria-label="Search QR code"></div>
   <button class="btn" type="submit">Search</button>
   <span class="spacer"></span>
+  <select name="brand" aria-label="Brand" onchange="this.form.submit()">
+    <option value="">All brands</option>
+    {% for b in BRANDS.values() %}<option value="{{ b.key }}" {% if brand == b.key %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+  </select>
   <select name="sort" aria-label="Sort" onchange="this.form.submit()">
     {% for key, (label, _) in sorts.items() %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
@@ -36,7 +40,7 @@
       {% if not archived %}<a class="btn green sm" href="/hr/employees/{{ e.id }}/qr.png">{{ icon('download') }} Download</a>{% endif %}
     </div>
     <div class="qr-body">
-      <div class="qr-type">{{ icon('idcard') }} Profile card</div>
+      <div class="qr-type">{{ icon('idcard') }} Profile card <span class="brand-tag" style="--bc: {{ e.brand_info.color }}">{{ e.brand_info.name }}</span></div>
       <a class="qr-name" href="{{ '/hr/employees/%d/edit'|format(e.id) if is_admin and not archived else '/hr/employees/%d'|format(e.id) }}"><span>{{ e.full_name }}</span>{% if is_admin and not archived %}{{ icon('edit') }}{% endif %}</a>
       <div class="qr-meta">Updated {{ e.updated_at|dt }}{% if e.department %} · {{ e.department }}{% endif %}</div>
       <ul class="qr-links">

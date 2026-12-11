@@ -29,6 +29,7 @@
           </div>
           <div class="row">
             <div><label for="employee_code">Employee ID</label><input type="text" id="employee_code" name="employee_code" maxlength="50"></div>
+            <div><label for="brand">Brand *</label><select id="brand" name="brand">{% for b in BRANDS.values() %}<option value="{{ b.key }}" {% if b.key == (None or 'seara') %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></div>
             <div><label>Work email</label><input type="email" value="{{ me.email }}" readonly></div>
           </div>
           <label for="message">Message to HR <span class="hint">optional</span></label>
@@ -119,7 +120,7 @@
     {% if card and (card.photo or card.job_title) %}
     <div class="panel" style="padding:1rem">
       <h3 style="text-align:center">{% if st == 'approved' %}My card{% else %}Preview{% endif %}</h3>
-      <div class="phone"><div style="padding:0 .9rem 1rem">{% include "public/_card.html" %}</div></div>
+      <div class="phone" style="--page: {{ card.brand_info.color }}"><div style="padding:0 .9rem 1rem">{% include "public/_card.html" %}</div></div>
       {% if st == 'approved' %}<div style="text-align:center;margin-top:1rem"><img src="/me/qr.png" alt="My QR code" style="width:200px;height:auto"></div>{% endif %}
     </div>
     {% endif %}

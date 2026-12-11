@@ -1,7 +1,7 @@
 import csv
 import io
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -11,7 +11,7 @@ from ..db import get_db
 from ..models import REJECTION_REASONS, AuditLog, CardRequest, Employee, Status
 from ..security import ROLE_ADMIN, csrf_token, require_admin, require_user, verify_csrf
 from ..services import notify, workflow
-from ..services.cards import (FRAME_COLORS, QR_COLORS, PhotoError, design_of, employee_qr_card_png,
+from ..services.cards import (QR_COLORS, PhotoError, design_of, employee_qr_card_png, frame_options,
                               employee_qr_svg, process_photo)
 from ..templating import templates
 
@@ -97,11 +97,11 @@ def invite_page(request: Request, user: dict = Depends(require_user)):
 
 @router.post("/invite")
 def invite_submit(request: Request, full_name: str = Form(...), email: str = Form(...),
-                  department: str = Form(""), employee_code: str = Form(""),
+                  department: str = Form(""), employee_code: str = Form(""), brand: str = Form(""),
                   user: dict = Depends(require_user), db: Session = Depends(get_db)):
     try:
         emp = workflow.invite_employee(db, user["email"], email=email, full_name=full_name,
-                                       department=department, employee_code=employee_code)
+                                       department=department, employee_code=employee_code, brand=brand)
     except workflow.WorkflowError as exc:
         flash(request, str(exc), "error")
         return RedirectResponse("/hr/invite", status_code=303)
@@ -120,7 +120,8 @@ async def invite_bulk(request: Request, file: UploadFile = File(...),
         try:
             workflow.invite_employee(db, user["email"], email=row.get("email", ""),
                                      full_name=row.get("full_name") or row.get("name", ""),
-                                     department=row.get("department"), employee_code=row.get("employee_code"))
+                                     department=row.get("department"), employee_code=row.get("employee_code"),
+                                     brand=row.get("brand"))
             sent += 1
         except workflow.WorkflowError as exc:
             db.rollback()
@@ -133,7 +134,9 @@ async def invite_bulk(request: Request, file: UploadFile = File(...),
 
 @router.get("/invite/template.csv")
 def invite_template(user: dict = Depends(require_user)):
-    body = "full_name,email,department,employee_code\nMonique Oliveira,monique.oliveira@example.com,Marketing,EMP001\n"
+    body = ("full_name,email,department,employee_code,brand\n"
+            "Monique Oliveira,monique.oliveira@example.com,Marketing,EMP001,seara\n"
+            "Blair Campbell,blair.campbell@example.com,Sales,EMP002,jbs\n")
     return Response(body, media_type="text/csv",
                     headers={"Content-Disposition": "attachment; filename=invite_template.csv"})
 
@@ -238,7 +241,7 @@ async def edit_submit(request: Request, emp_id: int, photo: UploadFile | None = 
                       user: dict = Depends(require_admin), db: Session = Depends(get_db)):
     emp = _get(db, emp_id)
     form = await request.form()
-    data = {k: str(v) for k, v in form.items() if k in workflow.HR_EDITABLE or k == "email"}
+    data = {k: str(v) for k, v in form.items() if k in workflow.HR_EDITABLE or k in ("email", "brand")}
     try:
         processed = process_photo(await photo.read()) if photo and photo.filename else None
         workflow.hr_edit(db, emp, user["email"], data, processed)
@@ -253,17 +256,23 @@ async def edit_submit(request: Request, emp_id: int, photo: UploadFile | None = 
 # ---------------------------------------------------------------- QR code library (Active / Archived)
 
 QR_SORTS = {
+    "first": ("First created", Employee.created_at.asc()),
     "created": ("Last created", Employee.created_at.desc()),
-    "updated": ("Last updated", Employee.updated_at.desc()),
-    "name": ("Name A-Z", Employee.full_name.asc()),
-    "scans": ("Most scans", Employee.scan_count.desc()),
+    "scans": ("Most scanned", Employee.scan_count.desc()),
 }
 
 
-def _qr_list(request: Request, user: dict, db: Session, archived: bool, q: str | None, sort: str | None):
+def _qr_list(request: Request, user: dict, db: Session, archived: bool, q: str | None, sort: str | None,
+             brand: str | None = None):
+    from ..brands import BRANDS, DEFAULT_BRAND
     status = Status.REVOKED if archived else Status.APPROVED
     sort = sort if sort in QR_SORTS else "created"
     stmt = select(Employee).where(Employee.status == status.value)
+    brand = brand if brand in BRANDS else ""
+    if brand == DEFAULT_BRAND:
+        stmt = stmt.where(or_(Employee.brand.is_(None), Employee.brand == DEFAULT_BRAND))
+    elif brand:
+        stmt = stmt.where(Employee.brand == brand)
     if q and q.strip():
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(Employee.full_name.ilike(like), Employee.email.ilike(like),
@@ -274,21 +283,21 @@ def _qr_list(request: Request, user: dict, db: Session, archived: bool, q: str |
                              .where(Employee.status.in_([Status.APPROVED.value, Status.REVOKED.value]))
                              .group_by(Employee.status)).all())
     return templates.TemplateResponse(request, "hr/qr_codes.html", _ctx(
-        request, user, cards=cards, archived=archived, q=q or "", sort=sort, sorts=QR_SORTS,
+        request, user, cards=cards, archived=archived, q=q or "", sort=sort, sorts=QR_SORTS, brand=brand,
         active_count=counts.get(Status.APPROVED.value, 0), archived_count=counts.get(Status.REVOKED.value, 0),
         total=len(cards)))
 
 
 @router.get("/qr", response_class=HTMLResponse)
-def qr_active(request: Request, q: str | None = None, sort: str | None = None,
+def qr_active(request: Request, q: str | None = None, sort: str | None = None, brand: str | None = None,
               user: dict = Depends(require_user), db: Session = Depends(get_db)):
-    return _qr_list(request, user, db, archived=False, q=q, sort=sort)
+    return _qr_list(request, user, db, archived=False, q=q, sort=sort, brand=brand)
 
 
 @router.get("/qr/archived", response_class=HTMLResponse)
-def qr_archived(request: Request, q: str | None = None, sort: str | None = None,
+def qr_archived(request: Request, q: str | None = None, sort: str | None = None, brand: str | None = None,
                 user: dict = Depends(require_user), db: Session = Depends(get_db)):
-    return _qr_list(request, user, db, archived=True, q=q, sort=sort)
+    return _qr_list(request, user, db, archived=True, q=q, sort=sort, brand=brand)
 
 
 @router.get("/employees/{emp_id}/qr-preview.png")
@@ -319,7 +328,7 @@ def design_page(request: Request, emp_id: int, user: dict = Depends(require_admi
     emp = _get(db, emp_id)
     dark, frame = design_of(emp)
     return templates.TemplateResponse(request, "hr/design.html", _ctx(
-        request, user, emp=emp, dark=dark, frame=frame, qr_colors=QR_COLORS, frame_colors=FRAME_COLORS))
+        request, user, emp=emp, dark=dark, frame=frame, qr_colors=QR_COLORS, frame_colors=frame_options(emp)))
 
 
 @router.post("/employees/{emp_id}/design")
@@ -327,15 +336,62 @@ def design_submit(request: Request, emp_id: int, qr_color: str = Form(""), frame
                   user: dict = Depends(require_admin), db: Session = Depends(get_db)):
     emp = _get(db, emp_id)
     qr_color, frame_color = qr_color.upper(), frame_color.upper()
-    if qr_color not in QR_COLORS or frame_color not in FRAME_COLORS:
+    frames = frame_options(emp)
+    if qr_color not in QR_COLORS or frame_color not in frames:
         flash(request, "Pick one of the colours shown.", "error")
         return RedirectResponse(f"/hr/employees/{emp_id}/design", status_code=303)
     emp.qr_color = None if qr_color == "#000000" else qr_color
-    emp.frame_color = None if frame_color == settings.page_color.upper() else frame_color
-    workflow.audit(db, emp, user["email"], "design_changed", f"code {QR_COLORS[qr_color]}, frame {FRAME_COLORS[frame_color]}")
+    emp.frame_color = None if frame_color == emp.brand_info.color.upper() else frame_color
+    workflow.audit(db, emp, user["email"], "design_changed", f"code {QR_COLORS[qr_color]}, frame {frames[frame_color]}")
     db.commit()
     flash(request, "Design saved. Downloads and emails use the new colours; the QR content is unchanged.")
     return RedirectResponse(f"/hr/employees/{emp_id}/design", status_code=303)
+
+
+# ---------------------------------------------------------------- stats
+
+@router.get("/stats", response_class=HTMLResponse)
+def stats_page(request: Request, range_key: str = Query("30", alias="range"), user: dict = Depends(require_user), db: Session = Depends(get_db)):
+    from ..services import scans
+    from ..templating import _DUBAI
+    data = scans.build(db, range_key, _DUBAI)
+    peak = max([d["total"] for d in data["series"]] + [1])
+    step = next(m * 10 ** e for e in range(0, 7) for m in (1, 2, 5) if m * 10 ** e * 4 >= peak)
+    n = len(data["series"])
+    label_every = max(1, -(-n // 6))
+    return templates.TemplateResponse(request, "hr/stats.html", _ctx(
+        request, user, s=data, y_max=step * 4, y_ticks=[step * i for i in range(5)], label_every=label_every))
+
+
+@router.get("/stats/{kind}.csv")
+def stats_csv(kind: str, range_key: str = Query("30", alias="range"), user: dict = Depends(require_user), db: Session = Depends(get_db)):
+    from ..services import scans
+    from ..templating import _DUBAI
+    data = scans.build(db, range_key, _DUBAI)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    if kind == "os":
+        w.writerow(["#", "operating_system", "scans", "percent"])
+        rows = [[r["rank"], r["key"], r["scans"], r["pct"]] for r in data["os"]]
+    elif kind == "countries":
+        w.writerow(["#", "country_code", "country", "scans", "percent"])
+        rows = [[r["rank"], r["key"], r["name"], r["scans"], r["pct"]] for r in data["countries"]]
+    elif kind == "cities":
+        w.writerow(["#", "city", "scans", "percent"])
+        rows = [[r["rank"], r["key"], r["scans"], r["pct"]] for r in data["cities"]]
+    elif kind == "qr":
+        w.writerow(["id", "name", "email", "card_url", "scans", "percent"])
+        rows = [[r["emp"].slug, r["emp"].full_name, r["emp"].email, r["emp"].public_url, r["scans"], r["pct"]]
+                for r in data["by_qr"]]
+    elif kind == "daily":
+        w.writerow(["date", "total_scans", "unique_scans"])
+        rows = [[d["day"].isoformat(), d["total"], d["unique"]] for d in data["series"]]
+    else:
+        from fastapi import HTTPException
+        raise HTTPException(404)
+    w.writerows(rows)
+    name = f"scans_{kind}_{data['range_key']}{'d' if data['range_key'] != 'all' else ''}.csv"
+    return Response(buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"})
 
 
 # ---------------------------------------------------------------- audit & export

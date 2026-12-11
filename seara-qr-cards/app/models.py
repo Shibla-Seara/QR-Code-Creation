@@ -58,6 +58,7 @@ class Employee(Base):
     full_name: Mapped[str] = mapped_column(String(150))
     employee_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
     department: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    brand: Mapped[str | None] = mapped_column(String(20), nullable=True)  # seara (empty) | friboi | jbs
 
     # Filled by employee
     full_name_ar: Mapped[str | None] = mapped_column(String(150), nullable=True)
@@ -108,15 +109,19 @@ class Employee(Base):
         return Status(self.status)
 
     @property
+    def brand_info(self):
+        from .brands import get
+        return get(self.brand)
+
+    @property
     def flagged(self) -> set[str]:
         return {f for f in (self.flagged_fields or "").split(",") if f}
 
     @property
     def socials(self) -> list[tuple[str, str]]:
         """(platform, url) pairs this employee filled in, in display order."""
-        pairs = [("linkedin", self.linkedin), ("instagram", self.instagram), ("facebook", self.facebook),
-                 ("x", self.x_profile), ("youtube", self.youtube), ("tiktok", self.tiktok)]
-        return [(k, v) for k, v in pairs if v]
+        # Only LinkedIn is shown. Older values in the other columns are kept in the database but not shown.
+        return [("linkedin", self.linkedin)] if self.linkedin else []
 
     @property
     def public_url(self) -> str:
@@ -167,7 +172,6 @@ REJECTION_REASONS = {
     "name_format": ("Name format is incorrect", "full_name_ar"),
     "phone_invalid": ("Phone number is invalid or incomplete", "mobile"),
     "linkedin_invalid": ("LinkedIn link is invalid", "linkedin"),
-    "social_invalid": ("A social media link is invalid or not professional", "socials"),
     "other": ("Other (see comment)", ""),
 }
 
@@ -196,6 +200,7 @@ class CardRequest(Base):
     full_name: Mapped[str] = mapped_column(String(150))
     department: Mapped[str | None] = mapped_column(String(120), nullable=True)
     employee_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    brand: Mapped[str | None] = mapped_column(String(20), nullable=True)
     kind: Mapped[str] = mapped_column(String(20), default="new")  # new | change
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending | accepted | declined
@@ -245,6 +250,24 @@ class LoginCode(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ScanEvent(Base):
+    """One view of a public card (a QR scan or a tap on the link). Used by the HR Stats page.
+
+    No IP address is stored: "visitor" is a keyed hash of IP + browser, used only to count unique scans.
+    Country and city come from a Cloudflare header or an IP lookup done after the page is served.
+    """
+    __tablename__ = "scan_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    visitor: Mapped[str] = mapped_column(String(64), index=True)
+    os: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
 
 class EmployeeAccount(Base):

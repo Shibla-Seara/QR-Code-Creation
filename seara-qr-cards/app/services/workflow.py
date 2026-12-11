@@ -48,20 +48,23 @@ def form_link(inv: Invite) -> str:
 
 def _send_invite_email(emp: Employee, inv: Invite) -> bool:
     html = render("emails/invite.html", emp=emp, link=form_link(inv), hours=settings.invite_valid_hours)
-    return mailer.send(mailer.Email(to=[emp.email], subject=f"Create your {settings.company_name} digital business card",
+    return mailer.send(mailer.Email(to=[emp.email], subject=f"Create your {emp.brand_info.name} digital business card",
                                     html=html))
 
 
 def invite_employee(db: Session, actor: str, *, email: str, full_name: str,
-                    department: str | None = None, employee_code: str | None = None) -> Employee:
+                    department: str | None = None, employee_code: str | None = None,
+                    brand: str | None = None) -> Employee:
+    from ..brands import clean_key
     email = email.strip().lower()
+    brand = clean_key(brand)
     if not email or "@" not in email or not full_name.strip():
         raise WorkflowError("Name and a valid email are required.")
     existing = db.scalar(select(Employee).where(Employee.email == email, Employee.status != Status.REVOKED.value))
     if existing:
         raise WorkflowError(f"{email} already has a card ({existing.status_enum.label}).")
     emp = Employee(email=email, full_name=full_name.strip(), department=(department or "").strip() or None,
-                   employee_code=(employee_code or "").strip() or None)
+                   employee_code=(employee_code or "").strip() or None, brand=brand)
     db.add(emp)
     db.flush()
     inv = _new_invite(db, emp, "initial")
@@ -93,7 +96,8 @@ def find_invite(db: Session, token: str) -> Invite | None:
 
 # ---------------------------------------------------------------- submission
 
-SOCIAL_FIELDS = ("linkedin", "instagram", "facebook", "x_profile", "youtube", "tiktok")
+# Only LinkedIn is collected on the card (other social media fields were removed from the forms)
+SOCIAL_FIELDS = ("linkedin",)
 EMPLOYEE_FIELDS = ("full_name_ar", "job_title", "job_title_ar", "phone", "mobile", "whatsapp") + SOCIAL_FIELDS
 
 _FIELD_TO_PLATFORM = {v: k for k, v in SOCIAL_FIELD.items()}
@@ -192,7 +196,7 @@ def send_card_email(emp: Employee) -> bool:
     html = render("emails/approved.html", emp=emp, card_url=emp.public_url, apple_url=apple_url, google_url=google_url)
     return mailer.send(mailer.Email(
         to=[emp.email],
-        subject=f"Your {settings.company_name} digital business card is ready",
+        subject=f"Your {emp.brand_info.name} digital business card is ready",
         html=html,
         attachments=attachments,
     ))
@@ -338,6 +342,12 @@ def hr_edit(db: Session, emp: Employee, actor: str, data: dict, photo: tuple[byt
     changes = []
     if "email" in data and change_email(db, emp, data["email"], actor):
         changes.append("email")
+    if "brand" in data:
+        from ..brands import clean_key
+        new_brand = clean_key(data["brand"])
+        if new_brand != emp.brand:
+            emp.brand = new_brand
+            changes.append("brand")
     for key in HR_EDITABLE:
         if key not in data:
             continue
@@ -376,7 +386,10 @@ def pending_request(db: Session, email: str, kind: str | None = None) -> "CardRe
 
 
 def create_request(db: Session, email: str, *, kind: str, full_name: str = "", department: str | None = None,
-                   employee_code: str | None = None, message: str | None = None) -> CardRequest:
+                   employee_code: str | None = None, message: str | None = None,
+                   brand: str | None = None) -> CardRequest:
+    from ..brands import clean_key
+    brand = clean_key(brand)
     email = email.strip().lower()
     message = (message or "").strip()[:2000] or None
     if kind not in ("new", "change"):
@@ -398,7 +411,7 @@ def create_request(db: Session, email: str, *, kind: str, full_name: str = "", d
         raise WorkflowError("You already have a pending request. HR will get back to you.")
     req = CardRequest(email=email, full_name=full_name.strip()[:150], kind=kind, message=message,
                       department=(department or "").strip()[:120] or None,
-                      employee_code=(employee_code or "").strip()[:50] or None,
+                      employee_code=(employee_code or "").strip()[:50] or None, brand=brand,
                       employee_id=card.id if card else None)
     db.add(req)
     db.flush()
@@ -425,7 +438,7 @@ def accept_request(db: Session, req: CardRequest, actor: str, note: str | None =
     emp = None
     if req.kind == "new":
         emp = invite_employee(db, actor, email=req.email, full_name=req.full_name, department=req.department,
-                              employee_code=req.employee_code)
+                              employee_code=req.employee_code, brand=req.brand)
         req.employee_id = emp.id
     else:
         notify.employee(db, req.email, "Your change request is done",

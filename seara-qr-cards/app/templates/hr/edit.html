@@ -15,12 +15,10 @@
     <div class="row">{{ field('email', 'Work email *', 'email', 'the employee signs in with this') }}<div class="small muted" style="align-self:end;padding-bottom:.6rem">
       Change it to move this card to another email, e.g. from a personal address to the organization email. The QR code stays the same.</div></div>
     <div class="row">{{ field('job_title', 'Job title') }}{{ field('job_title_ar', 'Arabic job title', dir='rtl') }}</div>
+    <div class="row"><div><label for="brand">Brand *</label><select id="brand" name="brand">{% for b in BRANDS.values() %}<option value="{{ b.key }}" {% if b.key == (emp.brand or 'seara') %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></div><div></div></div>
     <div class="row">{{ field('department', 'Department') }}{{ field('employee_code', 'Employee ID') }}</div>
     <div class="row">{{ field('mobile', 'Mobile', 'tel') }}{{ field('phone', 'Office phone', 'tel') }}</div>
     <div class="row">{{ field('whatsapp', 'WhatsApp', 'tel') }}{{ field('linkedin', 'LinkedIn', hint='link or username') }}</div>
-    <div class="row">{{ field('instagram', 'Instagram', hint='link or @username') }}{{ field('facebook', 'Facebook') }}</div>
-    <div class="row">{{ field('x_profile', 'X (Twitter)', hint='link or @username') }}{{ field('youtube', 'YouTube') }}</div>
-    <div class="row">{{ field('tiktok', 'TikTok', hint='link or @username') }}<div></div></div>
     <div class="row">{{ field('website', 'Website', 'url', 'blank = company default') }}{{ field('address', 'Address', hint='blank = company default') }}</div>
     <label for="photo">Replace photo <span class="hint">optional</span></label>
     <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp">

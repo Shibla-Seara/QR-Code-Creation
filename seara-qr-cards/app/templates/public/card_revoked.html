@@ -1,14 +1,15 @@
 {% extends "public/_base.html" %}
-{% block title %}{{ settings.company_name }}{% endblock %}
+{% block title %}{{ emp.brand_info.name }}{% endblock %}
 {% block body_class %}public{% endblock %}
+{% block head %}<style>:root { --page: {{ emp.brand_info.color }}; }</style>{% endblock %}
 {% block body %}
 <main class="public-shell" style="padding-top:2rem">
-  <div class="public-logo" style="margin-bottom:1.5rem"><span><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"></span></div>
+  <div class="public-logo" style="margin-bottom:1.5rem"><span><img src="/static/{{ emp.brand_info.logo }}" alt="{{ emp.brand_info.name }}"></span></div>
   <div class="card" style="padding:2rem 1.5rem">
     <div class="name" style="font-size:1.3rem">This card is no longer active</div>
-    <p class="muted">{{ emp.full_name }} is no longer with {{ settings.company_name }}, or this card has been replaced.</p>
-    <p>You can still reach {{ settings.company_name }} here:</p>
-    <p><a class="btn" href="{{ settings.company_website }}">Visit our website</a></p>
+    <p class="muted">{{ emp.full_name }} is no longer with {{ emp.brand_info.name }}, or this card has been replaced.</p>
+    <p>You can still reach {{ emp.brand_info.name }} here:</p>
+    <p><a class="btn" href="{{ emp.brand_info.website }}">Visit our website</a></p>
     {% if settings.company_contact_email %}<p><a href="mailto:{{ settings.company_contact_email }}">{{ settings.company_contact_email }}</a></p>{% endif %}
   </div>
 </main>

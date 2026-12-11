@@ -237,11 +237,11 @@ def dashboard(request: Request, me: dict = Depends(require_employee), db: Sessio
 
 @router.post("/request")
 def request_card(request: Request, full_name: str = Form(""), department: str = Form(""),
-                 employee_code: str = Form(""), message: str = Form(""),
+                 employee_code: str = Form(""), message: str = Form(""), brand: str = Form(""),
                  me: dict = Depends(require_employee), db: Session = Depends(get_db)):
     try:
         workflow.create_request(db, me["email"], kind="new", full_name=full_name, department=department,
-                                employee_code=employee_code, message=message)
+                                employee_code=employee_code, message=message, brand=brand)
         _flash(request, "Request sent. HR will review it and you'll get a notification.")
     except workflow.WorkflowError as exc:
         db.rollback()

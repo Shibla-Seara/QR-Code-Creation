@@ -26,7 +26,9 @@ def fmt_dt(value) -> str:
 
 
 templates.env.filters["dt"] = fmt_dt
-templates.env.globals.update(settings=settings, Status=Status, REJECTION_REASONS=REJECTION_REASONS,
+from .brands import BRANDS  # noqa: E402
+
+templates.env.globals.update(settings=settings, BRANDS=BRANDS, Status=Status, REJECTION_REASONS=REJECTION_REASONS,
                              SOCIAL_PLATFORMS=SOCIAL_PLATFORMS)
 
 

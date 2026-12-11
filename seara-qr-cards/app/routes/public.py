@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -7,9 +7,9 @@ from ..config import settings
 from ..db import get_db
 from ..models import Employee, Status
 from ..security import client_ip, csrf_token, form_limiter, verify_csrf
-from ..services import wallet, workflow
-from ..services.cards import (PhotoError, build_vcard, design_of, process_photo, qr_png, qr_svg, vcard_filename,
-                              whatsapp_link)
+from ..services import scans, wallet, workflow
+from ..services.cards import (PhotoError, build_vcard, employee_qr_png, employee_qr_svg, process_photo,
+                              vcard_filename, whatsapp_link)
 from ..templating import templates
 
 router = APIRouter()
@@ -82,14 +82,16 @@ def _card(db: Session, slug: str) -> Employee:
 
 
 @router.get("/c/{slug}", response_class=HTMLResponse)
-def card_page(request: Request, slug: str, db: Session = Depends(get_db)):
+def card_page(request: Request, slug: str, background: BackgroundTasks, db: Session = Depends(get_db)):
     emp = _card(db, slug)
     if emp.status_enum == Status.REVOKED:
         return templates.TemplateResponse(request, "public/card_revoked.html", {"emp": emp}, status_code=410)
     if emp.status_enum != Status.APPROVED:
         raise HTTPException(404)
-    db.execute(update(Employee).where(Employee.id == emp.id).values(scan_count=Employee.scan_count + 1))
-    db.commit()
+    ip = client_ip(request)
+    event_id = scans.record(db, emp, ip, request.headers.get("user-agent", ""), request.headers)
+    if event_id:
+        background.add_task(scans.locate_event, event_id, ip)  # runs after the page is sent
     return templates.TemplateResponse(request, "public/card.html", {
         "emp": emp, "photo_url": f"/c/{emp.slug}/photo", "whatsapp": whatsapp_link(emp.whatsapp or emp.mobile),
         "preview": False,
@@ -121,8 +123,8 @@ def card_qr(slug: str, fmt: str, db: Session = Depends(get_db)):
     if emp.status_enum != Status.APPROVED:
         raise HTTPException(404)
     if fmt == "svg":
-        return Response(qr_svg(emp.public_url, dark=design_of(emp)[0]), media_type="image/svg+xml")
-    return Response(qr_png(emp.public_url, scale=12, dark=design_of(emp)[0]), media_type="image/png")
+        return Response(employee_qr_svg(emp), media_type="image/svg+xml")
+    return Response(employee_qr_png(emp), media_type="image/png")
 
 
 @router.get("/c/{slug}/wallet/apple.pkpass")

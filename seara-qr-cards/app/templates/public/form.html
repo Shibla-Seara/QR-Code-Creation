@@ -1,11 +1,11 @@
 {% extends "public/_base.html" %}
-{% block title %}Your digital business card | {{ settings.company_name }}{% endblock %}
+{% block title %}Your digital business card | {{ emp.brand_info.name }}{% endblock %}
 {% macro val(key) %}{{ values.get(key) if key in values else (emp[key] or "") }}{% endmacro %}
 {% macro flag(key) %}{% if key in emp.flagged %} flagged{% endif %}{% endmacro %}
 {% macro flagnote(key) %}{% if key in emp.flagged %}<div class="flag-note">HR asked you to fix this</div>{% endif %}{% endmacro %}
 {% block body %}
 <main class="form-shell">
-  <div class="brandbar"><span class="logo"><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"><span class="sub">Digital business card</span></span></div>
+  <div class="brandbar"><span class="logo"><img src="/static/{{ emp.brand_info.logo }}" alt="{{ emp.brand_info.name }}"><span class="sub">{{ emp.brand_info.name }} digital business card</span></span></div>
   <div class="panel">
     <h1>{% if inv.purpose == 'resubmit' %}Update your digital business card{% else %}Create your digital business card{% endif %}</h1>
     <p class="muted">Hi {{ emp.full_name.split(' ')[0] }}, fill in the details below. HR will review your card before it goes live.
@@ -68,21 +68,16 @@
         <div></div>
       </div>
 
-      <h2 style="margin-top:1.5rem">Social media <span class="hint" style="font-size:.85rem;font-weight:400;color:var(--muted)">optional, professional profiles only</span></h2>
-      <p class="small muted">Paste the profile link or just your username, e.g. <code>@yourname</code>.{% if settings.company_socials %} {{ settings.company_name }}'s official accounts are added to every card automatically.{% endif %}</p>
-      {% if 'linkedin' in emp.flagged or 'socials' in emp.flagged %}<div class="flag-note">HR asked you to check your social media links</div>{% endif %}
-      <div class="row">
-        {% for f, key, ph in [('linkedin','linkedin','https://www.linkedin.com/in/...'), ('instagram','instagram','@username'),
-                              ('facebook','facebook','facebook.com/username'), ('x_profile','x','@username'),
-                              ('youtube','youtube','@channel'), ('tiktok','tiktok','@username')] %}
-        <div class="{% if f in emp.flagged or 'socials' in emp.flagged %}flagged{% endif %}">
-          <label for="{{ f }}">{{ SOCIAL_PLATFORMS[key][0] }}</label>
-          <input type="text" id="{{ f }}" name="{{ f }}" maxlength="255" value="{{ val(f) }}" placeholder="{{ ph }}" autocomplete="off"></div>
-        {% endfor %}
+      <div class="row" style="margin-top:.5rem">
+        <div class="{% if 'linkedin' in emp.flagged or 'socials' in emp.flagged %}flagged{% endif %}">
+          <label for="linkedin">LinkedIn <span class="hint">optional</span></label>
+          <input type="text" id="linkedin" name="linkedin" maxlength="255" value="{{ val('linkedin') }}" placeholder="https://www.linkedin.com/in/..." autocomplete="off">
+          {% if 'linkedin' in emp.flagged or 'socials' in emp.flagged %}<div class="flag-note">HR asked you to check your LinkedIn link</div>{% endif %}</div>
+        <div></div>
       </div>
 
       <label class="check" style="margin-top:1.5rem"><input type="checkbox" name="consent" value="1" required>
-        <span>I confirm these details are correct, and I agree they can be shown on my public {{ settings.company_name }} digital business card.</span></label>
+        <span>I confirm these details are correct, and I agree they can be shown on my public {{ emp.brand_info.name }} digital business card.</span></label>
 
       <p style="margin-top:1.5rem"><button class="btn green block" type="submit">Submit for HR review</button></p>
     </form>

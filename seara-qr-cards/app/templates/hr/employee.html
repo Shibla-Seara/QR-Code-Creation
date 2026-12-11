@@ -57,13 +57,14 @@
       <dl class="kv">
         <dt>Email</dt><dd>{{ emp.email }}</dd>
         <dt>Employee ID</dt><dd>{{ emp.employee_code or "-" }}</dd>
+        <dt>Brand</dt><dd>{{ emp.brand_info.name }}</dd>
         <dt>Department</dt><dd>{{ emp.department or "-" }}</dd>
         <dt>Job title</dt><dd>{{ emp.job_title or "-" }}{% if emp.job_title_ar %} · <span dir="rtl">{{ emp.job_title_ar }}</span>{% endif %}</dd>
         <dt>Arabic name</dt><dd dir="auto">{{ emp.full_name_ar or "-" }}</dd>
         <dt>Mobile</dt><dd>{{ emp.mobile or "-" }}</dd>
         <dt>Office phone</dt><dd>{{ emp.phone or "-" }}</dd>
         <dt>WhatsApp</dt><dd>{{ emp.whatsapp or "-" }}</dd>
-        <dt>Social media</dt><dd>{% for key, url in emp.socials %}<div><strong>{{ SOCIAL_PLATFORMS[key][0] }}:</strong> <a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></div>{% else %}-{% endfor %}</dd>
+        <dt>LinkedIn</dt><dd>{% for key, url in emp.socials %}<div><strong>{{ SOCIAL_PLATFORMS[key][0] }}:</strong> <a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></div>{% else %}-{% endfor %}</dd>
         <dt>Card URL</dt><dd>{% if emp.status == 'approved' %}<a href="{{ emp.public_url }}" target="_blank">{{ emp.public_url }}</a>{% else %}<span class="muted">{{ emp.public_url }} (live after approval)</span>{% endif %}</dd>
         <dt>Rejections</dt><dd>{{ emp.rejection_count }} of {{ settings.max_rejections }}</dd>
         <dt>Card views</dt><dd>{{ emp.scan_count }} · contact saves: {{ emp.vcard_downloads }}</dd>
@@ -129,7 +130,7 @@
     <div class="panel" style="padding:1rem">
       <h3 style="text-align:center">Card preview</h3>
       {% if emp.job_title or emp.photo %}
-        <div class="phone">
+        <div class="phone" style="--page: {{ emp.brand_info.color }}">
           {% set photo_url = '/hr/employees/' ~ emp.id ~ '/photo' %}
           {% set whatsapp = None %}
           <div style="padding:0 .9rem 1rem">{% include "public/_card.html" %}</div>

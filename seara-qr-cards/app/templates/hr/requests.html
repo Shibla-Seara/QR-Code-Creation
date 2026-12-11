@@ -12,7 +12,7 @@
     <tbody>
     {% for r in pending %}
       <tr>
-        <td><strong>{{ r.full_name }}</strong><div class="small muted">{{ r.email }}{% if r.department %} · {{ r.department }}{% endif %}{% if r.employee_code %} · {{ r.employee_code }}{% endif %}</div>
+        <td><strong>{{ r.full_name }}</strong><div class="small muted">{{ r.email }}{% if r.department %} · {{ r.department }}{% endif %}{% if r.employee_code %} · {{ r.employee_code }}{% endif %}{% if r.brand %} · {{ BRANDS[r.brand].name if r.brand in BRANDS else r.brand }}{% endif %}</div>
           {% for m in matches.get(r.id, []) %}<div class="alert warn small" style="margin:.4rem 0 0">Possible existing card: <strong>{{ m.full_name }}</strong> under {{ m.email }} ({{ m.status_enum.label }}).
             <a href="/hr/employees/{{ m.id }}/edit">Change its email to {{ r.email }}</a>, then decline this request with a note.</div>{% endfor %}</td>
         <td><span class="badge {% if r.kind == 'new' %}b-submitted{% else %}b-invited{% endif %}">{{ r.kind_label }}</span></td>

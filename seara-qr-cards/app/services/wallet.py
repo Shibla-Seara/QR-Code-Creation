@@ -50,10 +50,10 @@ def _png(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
-def _initial_icon(size: int) -> bytes:
-    img = Image.new("RGB", (size, size), _hex_to_rgb(settings.page_color))
+def _initial_icon(size: int, brand=None) -> bytes:
+    img = Image.new("RGB", (size, size), _hex_to_rgb(brand.color if brand else settings.page_color))
     draw = ImageDraw.Draw(img)
-    letter = (settings.company_name or "S")[0].upper()
+    letter = ((brand.name if brand else settings.company_name) or "S")[0].upper()
     try:
         font = ImageFont.load_default(size=int(size * 0.6))
     except TypeError:  # very old Pillow
@@ -62,12 +62,12 @@ def _initial_icon(size: int) -> bytes:
     return _png(img)
 
 
-def _brand_logo_png(height: int) -> bytes:
-    """Company logo scaled to a height (Apple logo area is max 160x50 pt); falls back to an initial."""
+def _brand_logo_png(height: int, brand=None) -> bytes:
+    """Brand logo scaled to a height (Apple logo area is max 160x50 pt); falls back to an initial."""
     from .cards import _logo
-    logo = _logo(settings.brand_logo)
+    logo = _logo(brand.logo if brand else settings.brand_logo)
     if logo is None:
-        return _initial_icon(height)
+        return _initial_icon(height, brand)
     w = int(logo.width * height / logo.height)
     return _png(logo.resize((w, height), Image.Resampling.LANCZOS))
 
@@ -98,8 +98,8 @@ def _apple_signing_material():
 
 
 def _apple_pass_json(emp: Employee) -> dict:
-    r, g, b = _hex_to_rgb(settings.page_color)
-    website = emp.website or settings.company_website
+    r, g, b = _hex_to_rgb(emp.brand_info.color)
+    website = emp.website or emp.brand_info.website
     address = emp.address or settings.company_address
     aux = []
     if emp.mobile:
@@ -117,7 +117,7 @@ def _apple_pass_json(emp: Employee) -> dict:
     if emp.full_name_ar or emp.job_title_ar:
         back.append({"key": "arabic", "label": "Arabic",
                      "value": " - ".join(x for x in [emp.full_name_ar, emp.job_title_ar] if x)})
-    secondary = [{"key": "company", "label": "COMPANY", "value": settings.company_name}]
+    secondary = [{"key": "company", "label": "COMPANY", "value": emp.brand_info.name}]
     if emp.department:
         secondary.append({"key": "dept", "label": "DEPARTMENT", "value": emp.department})
     return {
@@ -125,8 +125,8 @@ def _apple_pass_json(emp: Employee) -> dict:
         "passTypeIdentifier": settings.apple_pass_type_id,
         "teamIdentifier": settings.apple_team_id,
         "serialNumber": emp.slug,
-        "organizationName": settings.company_name,
-        "description": f"{settings.company_name} business card - {emp.full_name}",
+        "organizationName": emp.brand_info.name,
+        "description": f"{emp.brand_info.name} business card - {emp.full_name}",
         "foregroundColor": "rgb(255,255,255)",
         "labelColor": "rgb(200,210,225)",
         "backgroundColor": f"rgb({r},{g},{b})",
@@ -149,7 +149,8 @@ def build_pkpass(emp: Employee) -> bytes:
     files: dict[str, bytes] = {
         "pass.json": json.dumps(_apple_pass_json(emp), ensure_ascii=False).encode("utf-8"),
         "icon.png": _initial_icon(29), "icon@2x.png": _initial_icon(58), "icon@3x.png": _initial_icon(87),
-        "logo.png": _brand_logo_png(40), "logo@2x.png": _brand_logo_png(80), "logo@3x.png": _brand_logo_png(120),
+        "logo.png": _brand_logo_png(40, emp.brand_info), "logo@2x.png": _brand_logo_png(80, emp.brand_info),
+        "logo@3x.png": _brand_logo_png(120, emp.brand_info),
     }
     for name, size in (("thumbnail.png", 90), ("thumbnail@2x.png", 180)):
         thumb = _thumbnail(emp.photo, size)
@@ -206,9 +207,9 @@ def _google_object(emp: Employee) -> dict:
         "id": object_id,
         "classId": class_id,
         "state": "ACTIVE",
-        "cardTitle": _localized(settings.company_name),
+        "cardTitle": _localized(emp.brand_info.name),
         "header": _localized(emp.full_name),
-        "hexBackgroundColor": settings.page_color,
+        "hexBackgroundColor": emp.brand_info.color,
         "barcode": {"type": "QR_CODE", "value": emp.public_url, "alternateText": "Scan to save my contact"},
         "textModulesData": text,
         "linksModuleData": {"uris": links},

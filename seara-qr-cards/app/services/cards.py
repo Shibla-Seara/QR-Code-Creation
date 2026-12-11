@@ -65,7 +65,7 @@ def _hex(color: str) -> tuple[int, int, int]:
         return 0, 0, 0
 
 
-def _qr_image(url: str, scale: int, dark: str, with_logo: bool) -> Image.Image:
+def _qr_image(url: str, scale: int, dark: str, with_logo: bool, logo_path: str | None = None) -> Image.Image:
     """QR as a PIL image, with the company logo on a white badge in the centre.
 
     Error correction level H recovers up to ~30% damaged modules; the logo badge covers
@@ -75,7 +75,7 @@ def _qr_image(url: str, scale: int, dark: str, with_logo: bool) -> Image.Image:
     buf = io.BytesIO()
     qr.save(buf, kind="png", scale=scale, border=4, dark=dark, light="#ffffff")
     img = Image.open(io.BytesIO(buf.getvalue())).convert("RGBA")
-    logo = _logo(settings.brand_logo) if with_logo else None
+    logo = _logo(logo_path or settings.brand_logo) if with_logo else None
     if logo:
         qr_w = img.width - 2 * 4 * scale  # code area without the quiet zone
         target_w = int(qr_w * 0.26)
@@ -96,8 +96,9 @@ def _to_png(img: Image.Image) -> bytes:
     return out.getvalue()
 
 
-def qr_png(url: str, scale: int = 12, dark: str | None = None, with_logo: bool = True) -> bytes:
-    return _to_png(_qr_image(url, scale, dark or "#000000", with_logo))
+def qr_png(url: str, scale: int = 12, dark: str | None = None, with_logo: bool = True,
+           logo_path: str | None = None) -> bytes:
+    return _to_png(_qr_image(url, scale, dark or "#000000", with_logo, logo_path))
 
 
 # QR design choices offered on the HR "Edit design" page. Code colours are all dark enough
@@ -106,25 +107,40 @@ QR_COLORS = {"#000000": "Black", "#1F2A44": "Navy", "#7A1E00": "Dark orange", "#
 FRAME_COLORS = {"#FF5300": "Seara orange", "#E30613": "Seara red", "#1D2433": "Charcoal", "#00A46C": "Green"}
 
 
+def frame_options(emp: Employee) -> dict[str, str]:
+    """Frame colours offered for this card: its brand colour first, then the standard ones."""
+    brand = emp.brand_info
+    opts = {brand.color.upper(): f"{brand.name} colour"}
+    for k, v in FRAME_COLORS.items():
+        opts.setdefault(k, v)
+    return opts
+
+
 def design_of(emp: Employee) -> tuple[str, str]:
-    """(code colour, frame colour) for an employee, falling back to the defaults."""
+    """(code colour, frame colour) for an employee, falling back to the defaults (frame = brand colour)."""
     dark = emp.qr_color if emp.qr_color in QR_COLORS else "#000000"
-    frame = emp.frame_color if emp.frame_color in FRAME_COLORS else settings.page_color
+    frame = emp.frame_color if emp.frame_color in frame_options(emp) else emp.brand_info.color
     return dark, frame
 
 
 def employee_qr_card_png(emp: Employee, scale: int = 16) -> bytes:
     dark, frame = design_of(emp)
-    return qr_card_png(emp.public_url, emp.full_name, scale=scale, dark=dark, frame_color=frame)
+    return qr_card_png(emp.public_url, emp.full_name, scale=scale, dark=dark, frame_color=frame,
+                       logo_path=emp.brand_info.logo)
 
 
 def employee_qr_svg(emp: Employee) -> bytes:
-    return qr_svg(emp.public_url, dark=design_of(emp)[0])
+    return qr_svg(emp.public_url, dark=design_of(emp)[0], logo_path=emp.brand_info.logo)
 
 
-def qr_card_png(url: str, name: str, scale: int = 16, dark: str = "#000000", frame_color: str | None = None) -> bytes:
-    """Print/share-ready QR: logo in the centre, framed in Seara orange, name underneath."""
-    code = _qr_image(url, scale, dark, True)
+def employee_qr_png(emp: Employee, scale: int = 12) -> bytes:
+    return qr_png(emp.public_url, scale=scale, dark=design_of(emp)[0], logo_path=emp.brand_info.logo)
+
+
+def qr_card_png(url: str, name: str, scale: int = 16, dark: str = "#000000", frame_color: str | None = None,
+                logo_path: str | None = None) -> bytes:
+    """Print/share-ready QR: brand logo in the centre, framed in the brand colour, name underneath."""
+    code = _qr_image(url, scale, dark, True, logo_path)
     frame = max(24, scale * 3)
     caption_h = scale * 9
     w, h = code.width + 2 * frame, code.height + 2 * frame + caption_h
@@ -147,14 +163,14 @@ def qr_card_png(url: str, name: str, scale: int = 16, dark: str = "#000000", fra
     return _to_png(card)
 
 
-def qr_svg(url: str, dark: str | None = None, with_logo: bool = True) -> bytes:
+def qr_svg(url: str, dark: str | None = None, with_logo: bool = True, logo_path: str | None = None) -> bytes:
     """Vector QR for print shops, with the logo embedded in the centre."""
     qr = segno.make(url, error="h")
     scale, border = 10, 4
     buf = io.BytesIO()
     qr.save(buf, kind="svg", scale=scale, border=border, dark=dark or "#000000", light="#ffffff", xmldecl=False)
     svg = buf.getvalue().decode("utf-8")
-    logo = _logo(settings.brand_logo) if with_logo else None
+    logo = _logo(logo_path or settings.brand_logo) if with_logo else None
     if logo:
         size = (qr.symbol_size(scale=scale, border=border))[0]
         qr_w = size - 2 * border * scale
@@ -203,14 +219,14 @@ def _split_name(full_name: str) -> tuple[str, str]:
 
 def build_vcard(emp: Employee) -> str:
     first, last = _split_name(emp.full_name)
-    website = emp.website or settings.company_website
+    website = emp.website or emp.brand_info.website
     address = emp.address or settings.company_address
     lines = [
         "BEGIN:VCARD",
         "VERSION:3.0",
         f"N:{_esc(last)};{_esc(first)};;;",
         f"FN:{_esc(emp.full_name)}",
-        f"ORG:{_esc(settings.company_name)}" + (f";{_esc(emp.department)}" if emp.department else ""),
+        f"ORG:{_esc(emp.brand_info.name)}" + (f";{_esc(emp.department)}" if emp.department else ""),
     ]
     if emp.job_title:
         lines.append(f"TITLE:{_esc(emp.job_title)}")
