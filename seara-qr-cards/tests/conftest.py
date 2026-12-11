@@ -4,7 +4,7 @@ import tempfile
 
 _db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 os.environ.update({
-    "DATABASE_URL": f"sqlite:///{_db.name}",
+    "DATABASE_URL": os.getenv("TEST_DATABASE_URL", f"sqlite:///{_db.name}"),
     "LOCAL_ADMIN_EMAIL": "hr.admin@example.com",
     "LOCAL_ADMIN_PASSWORD": "test-password-123",
     "HR_APPROVER_EMAILS": "approver@example.com",

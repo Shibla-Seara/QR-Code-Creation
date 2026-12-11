@@ -1,7 +1,8 @@
 """Email sending backends (MAIL_BACKEND):
 
 - console: print to the log (default, for local testing)
-- graph:   Microsoft 365 via Graph API over HTTPS (recommended for production)
+- graph:   Microsoft 365 via Graph API, app permission set up by IT (recommended for production)
+- mailbox: Microsoft 365 via Graph API, using a mailbox an HR admin connected once ("Connect mailbox")
 - resend:  Resend email API over HTTPS (works on all Railway plans; good for testing)
 - smtp:    any SMTP account, e.g. Gmail with an App Password (blocked on Railway Trial/Hobby)
 
@@ -62,7 +63,7 @@ def _graph_token() -> str:
     return result["access_token"]
 
 
-def _send_graph(email: Email) -> None:
+def _send_graph(email: Email, token: str | None = None) -> None:
     if not settings.mail_sender:
         raise MailError("MAIL_SENDER is not configured.")
     message = {
@@ -83,7 +84,7 @@ def _send_graph(email: Email) -> None:
     }
     url = f"https://graph.microsoft.com/v1.0/users/{settings.mail_sender}/sendMail"
     resp = httpx.post(url, json={"message": message, "saveToSentItems": True},
-                      headers={"Authorization": f"Bearer {_graph_token()}"}, timeout=30)
+                      headers={"Authorization": f"Bearer {token or _graph_token()}"}, timeout=30)
     if resp.status_code >= 300:
         raise MailError(f"Graph sendMail failed ({resp.status_code}): {resp.text[:300]}")
 
@@ -173,6 +174,15 @@ def send(email: Email) -> bool:
     try:
         if settings.mail_backend == "graph":
             _send_graph(email)
+        elif settings.mail_backend == "mailbox":
+            from . import mailbox
+            token, conn_id = mailbox.access_token()
+            try:
+                _send_graph(email, token=token)
+            except MailError as exc:
+                mailbox.record_failure(str(exc))
+                raise
+            mailbox.mark_sent(conn_id)
         elif settings.mail_backend == "smtp":
             _send_smtp(email)
         elif settings.mail_backend == "resend":
@@ -180,7 +190,7 @@ def send(email: Email) -> bool:
         else:
             log.info("[console mail] to=%s subject=%s attachments=%s", email.to, email.subject,
                      [a.filename for a in email.attachments])
-        if settings.mail_backend in ("graph", "smtp", "resend"):
+        if settings.mail_backend in ("graph", "mailbox", "smtp", "resend"):
             log.info("Email sent via %s to %s: %s", settings.mail_backend, email.to, email.subject)
         return True
     except Exception as exc:  # noqa: BLE001

@@ -1,0 +1,71 @@
+{% extends "hr/_base.html" %}
+{% set active = 'email' %}
+{% block page_title %}Email settings{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Email sending</h1></div>
+
+<div class="detail">
+<div>
+  <div class="panel">
+    <h2>Current setup</h2>
+    <dl class="kv">
+      <dt>Sending method</dt><dd><code>{{ settings.mail_backend }}</code>
+        {% if settings.mail_backend == 'console' %}<span class="badge b-submitted">Test mode - emails are only logged</span>{% endif %}</dd>
+      <dt>Sends from</dt><dd>{{ settings.mail_sender or "-" }}{% if settings.mail_sender_name %} ({{ settings.mail_sender_name }}){% endif %}</dd>
+    </dl>
+  </div>
+
+  <div class="panel">
+    <h2>Connected mailbox</h2>
+    <p class="muted small">Used when <code>MAIL_BACKEND=mailbox</code>. Sign in with Microsoft once, either as the sending mailbox itself or as a person with "Send as" access to it. No password is stored, only an encrypted sign-in token.</p>
+    {% if not azure_ready %}
+      <div class="alert warn">Microsoft 365 isn't configured yet. Add <code>AZURE_TENANT_ID</code>, <code>AZURE_CLIENT_ID</code> and <code>AZURE_CLIENT_SECRET</code> in Railway, then come back here.</div>
+    {% endif %}
+    {% if conn %}
+      <dl class="kv">
+        <dt>Status</dt><dd>{% if conn.last_error %}<span class="badge b-rejected">Needs attention</span>{% else %}<span class="badge b-approved">Connected</span>{% endif %}</dd>
+        <dt>Signed in as</dt><dd>{{ conn.account_email }}</dd>
+        <dt>Connected</dt><dd>{{ conn.connected_at|dt }} by {{ conn.connected_by }}</dd>
+        <dt>Last email sent</dt><dd>{{ conn.last_sent_at|dt }}</dd>
+        {% if conn.last_error %}<dt>Last error</dt><dd class="small" style="color:var(--danger)">{{ conn.last_error }} <span class="muted">({{ conn.last_error_at|dt }})</span></dd>{% endif %}
+      </dl>
+    {% else %}
+      <p><span class="badge b-invited">Not connected</span></p>
+    {% endif %}
+    <form method="post" action="/hr/email/connect" style="margin-top:1rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <div style="flex:1;min-width:240px"><label for="login_hint" style="margin-top:0">Sign in as</label>
+        <input type="email" id="login_hint" name="login_hint" value="{{ settings.mail_sender }}" placeholder="Ecard@searafoodsme.com"></div>
+      <button class="btn" type="submit" {% if not azure_ready %}disabled{% endif %}>{% if conn %}Reconnect mailbox{% else %}Connect mailbox{% endif %}</button>
+    </form>
+    {% if conn %}
+    <form method="post" action="/hr/email/disconnect" style="margin-top:.75rem" onsubmit="return confirm('Disconnect the mailbox? Emails will stop until it is connected again.')">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost sm" type="submit">Disconnect</button></form>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Send a test email</h2>
+    <form method="post" action="/hr/email/test" style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="email" name="to" value="{{ user.email }}" style="flex:1;min-width:240px">
+      <button class="btn green" type="submit">Send test</button>
+    </form>
+  </div>
+</div>
+
+<div>
+  <div class="panel">
+    <h3>Setup checklist</h3>
+    <ol class="small" style="padding-left:1.1rem;line-height:1.7">
+      <li>Entra ID app registration with redirect URI<br><code style="word-break:break-all">{{ redirect_uri }}</code></li>
+      <li>API permissions (Delegated): <code>Mail.Send</code>, <code>Mail.Send.Shared</code>, <code>User.Read</code></li>
+      <li>Railway variables: <code>AZURE_*</code>, <code>MAIL_BACKEND=mailbox</code>, <code>MAIL_SENDER=Ecard@searafoodsme.com</code></li>
+      <li>Click <strong>Connect mailbox</strong>, sign in, accept</li>
+      <li>Send a test email</li>
+    </ol>
+    <p class="small muted">If you sign in with your own account, you need <strong>Send as</strong> permission on the sending mailbox. If Microsoft says "Need admin approval", IT must grant consent to the app.</p>
+  </div>
+</div>
+</div>
+{% endblock %}

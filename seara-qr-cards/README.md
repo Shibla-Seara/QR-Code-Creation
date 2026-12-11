@@ -92,6 +92,25 @@ The permission can take 30 minutes to 2 hours to take effect.
 
 Never commit `.env` or secrets to Git. Store them only in Railway Variables. If a secret is ever exposed, rotate it in Entra ID.
 
+## Email option without IT app permissions: "Connect mailbox"
+
+Use this when IT gave you access to a shared mailbox (e.g. `Ecard@searafoodsme.com`) but can't set up the app-only permission above.
+
+1. **Entra ID → App registrations → New registration** (if your organisation lets staff register apps):
+   - Name: `Seara Digital Cards`, this organisation only
+   - Redirect URIs (Web): `https://<your-domain>/auth/mailbox-callback` and `https://<your-domain>/auth/callback`
+   - **Certificates & secrets**: create a client secret
+   - **API permissions → Microsoft Graph → Delegated**: `Mail.Send`, `Mail.Send.Shared`, `User.Read`
+2. Set these Railway variables: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `MAIL_BACKEND=mailbox`, `MAIL_SENDER=Ecard@searafoodsme.com`, `MAIL_SENDER_NAME=Seara E-Cards`.
+3. In the HR panel, open **Email → Connect mailbox** and sign in. You can sign in as the shared mailbox itself, or as yourself if you have **Send as** permission on it. Then accept the prompt.
+4. Click **Send test**.
+
+How it works:
+- Only an encrypted sign-in token is stored, never a password.
+- If the connection expires or is revoked, HR gets a notification and the Email page shows **Needs attention**. Click **Reconnect mailbox** to fix it.
+- If you sign in as a person and that person leaves or loses access, someone else must reconnect.
+- If Microsoft shows **"Need admin approval"**, IT must grant consent to the app.
+
 ## Leaver auto-revocation
 
 1. In the same Entra ID app registration, go to **API permissions** and add the Microsoft Graph **Application** permission `User.Read.All`, then click **Grant admin consent**.

@@ -342,3 +342,52 @@ def notifications_count(request: Request, db: Session = Depends(get_db)):
     if not user:
         return JSONResponse({"unread": 0}, status_code=401)
     return {"unread": notify.unread_count(db, notify.HR, user["email"])}
+
+
+# ---------------------------------------------------------------- email / mailbox connection
+
+@router.get("/email", response_class=HTMLResponse)
+def email_page(request: Request, user: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    from ..services import mailbox
+    return templates.TemplateResponse(request, "hr/email.html", _ctx(
+        request, user, conn=mailbox.current(db), redirect_uri=mailbox.redirect_uri(),
+        azure_ready=bool(settings.azure_tenant_id and settings.azure_client_id and settings.azure_client_secret)))
+
+
+@router.post("/email/connect")
+def email_connect(request: Request, login_hint: str = Form(""), user: dict = Depends(require_admin)):
+    from ..services import mailbox
+    try:
+        flow = mailbox.start_connect(login_hint.strip() or settings.mail_sender)
+    except mailbox.MailboxError as exc:
+        flash(request, str(exc), "error")
+        return RedirectResponse("/hr/email", status_code=303)
+    request.session["mailbox_flow"] = flow
+    return RedirectResponse(flow["auth_uri"], status_code=303)
+
+
+@router.post("/email/disconnect")
+def email_disconnect(request: Request, user: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    from ..services import mailbox
+    mailbox.disconnect(db)
+    workflow.audit(db, None, user["email"], "mailbox_disconnected")
+    db.commit()
+    flash(request, "Mailbox disconnected. Emails won't be sent until a mailbox is connected again.")
+    return RedirectResponse("/hr/email", status_code=303)
+
+
+@router.post("/email/test")
+def email_test(request: Request, to: str = Form(""), user: dict = Depends(require_admin)):
+    from ..services import mailer
+    from ..templating import render
+    to = (to or user["email"]).strip()
+    ok = mailer.send(mailer.Email(to=[to], subject=f"Test email from {settings.company_name} e-cards",
+                                  html=render("emails/test.html", sender=settings.mail_sender,
+                                              backend=settings.mail_backend)))
+    if ok and settings.mail_backend == "console":
+        flash(request, "Email is in test mode (MAIL_BACKEND=console): the email was only written to the logs.", "warn")
+    elif ok:
+        flash(request, f"Test email sent to {to}. Check the inbox (and Junk).")
+    else:
+        flash(request, "Sending failed. See the error below and the Deploy Logs.", "error")
+    return RedirectResponse("/hr/email", status_code=303)

@@ -1,0 +1,6 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+<p>This is a test email from the {{ settings.company_name }} e-business card platform.</p>
+<p>If you can read it, automatic emails are working.</p>
+<p style="color:#6b7486;font-size:13px">Sent from: {{ sender or "(not set)" }} · method: {{ backend }}</p>
+{% endblock %}

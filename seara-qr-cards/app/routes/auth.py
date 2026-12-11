@@ -90,3 +90,23 @@ def auth_callback(request: Request, db: Session = Depends(get_db)):
 def logout(request: Request):
     request.session.clear()
     return RedirectResponse("/hr/login", status_code=303)
+
+
+@router.get("/auth/mailbox-callback")
+def mailbox_callback(request: Request, db: Session = Depends(get_db)):
+    from ..security import current_user
+    from ..services import mailbox
+    user = current_user(request)
+    flow = request.session.pop("mailbox_flow", None)
+    if not user or user.get("role") != "admin" or not flow:
+        return RedirectResponse("/hr/login", status_code=303)
+    msgs = request.session.setdefault("flash", [])
+    try:
+        conn = mailbox.finish_connect(db, flow, dict(request.query_params), user["email"])
+        audit(db, None, user["email"], "mailbox_connected", f"Signed in as {conn.account_email}")
+        db.commit()
+        msgs.append({"kind": "ok", "message": f"Mailbox connected (signed in as {conn.account_email}). "
+                                               f"Emails will be sent from {settings.mail_sender or conn.account_email}."})
+    except mailbox.MailboxError as exc:
+        msgs.append({"kind": "error", "message": f"Couldn't connect the mailbox: {exc}"})
+    return RedirectResponse("/hr/email", status_code=303)

@@ -10,7 +10,8 @@
     <a href="/hr/notifications" class="bell {% if active == 'notes' %}active{% endif %}" aria-label="Notifications">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 1 1 4 0 7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6M9 17v1a3 3 0 0 0 6 0v-1"/></svg>
       Notifications<span class="count" data-unread data-zero="1">0</span></a>
-    {% if is_admin %}<a href="/hr/audit" class="{% if active == 'audit' %}active{% endif %}">Audit log</a>
+    {% if is_admin %}<a href="/hr/email" class="{% if active == 'email' %}active{% endif %}">Email</a>
+    <a href="/hr/audit" class="{% if active == 'audit' %}active{% endif %}">Audit log</a>
     <a href="/hr/export.csv">Export CSV</a>{% endif %}
   </nav>
   <div class="who">

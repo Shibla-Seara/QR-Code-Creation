@@ -241,3 +241,20 @@ class LoginCode(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MailboxConnection(Base):
+    """Delegated Microsoft 365 connection used to send email (MAIL_BACKEND=mailbox).
+
+    Holds an encrypted MSAL token cache (refresh token), never a password.
+    """
+    __tablename__ = "mailbox_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_email: Mapped[str] = mapped_column(String(255))
+    token_cache_encrypted: Mapped[str] = mapped_column(Text)
+    connected_by: Mapped[str] = mapped_column(String(255))
+    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
