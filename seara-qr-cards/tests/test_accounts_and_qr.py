@@ -181,3 +181,97 @@ def test_card_is_orange_with_logo_above_photo():
     from app.services.cards import qr_card_png
     img = Image.open(io.BytesIO(qr_card_png("https://x.example/c/abc", "A B"))).convert("RGB")
     assert img.getpixel((img.width // 2, 5)) == (255, 83, 0)
+
+
+def test_existing_card_under_other_email_can_be_moved_to_org_account(domains):
+    hr = hr_client()
+    emp_url = _approved_card(hr, "personal.person@gmail.example", "Moved Person")
+    # employee signs up with the organization email: no card yet, with a hint
+    emp = TestClient(app)
+    signup(emp, "moved.person@seara.example.com", name="Moved Person")
+    page = emp.get("/me").text
+    assert "different email" in page
+    # employee asks HR; HR sees the likely match on the Requests page
+    _post(emp, "/me/request", "/me", full_name="Moved Person", message="I already have a card")
+    assert "Possible existing card" in hr.get("/hr/requests").text
+    # HR moves the card to the org email; QR link unchanged
+    slug_before = re.search(r"/c/([A-Za-z0-9]+)", hr.get(emp_url).text).group(1)
+    edit = emp_url + "/edit"
+    r = _post(hr, edit, edit, full_name="Moved Person", email="Moved.Person@seara.example.com")
+    assert r.headers["location"] == emp_url
+    page = emp.get("/me").text
+    assert "You don't have an e-business card yet" not in page and "Moved Person" in page
+    assert slug_before in hr.get(emp_url).text
+    # tidy up: decline the now-unneeded request so other tests see a clean queue
+    rid = re.search(r"/hr/requests/(\d+)/decline", hr.get("/hr/requests").text).group(1)
+    _post(hr, f"/hr/requests/{rid}/decline", "/hr/requests", note="Moved your existing card")
+
+
+def test_change_email_rejects_clash():
+    hr = hr_client()
+    a = _approved_card(hr, "clash.a@example.com", "Clash A")
+    _approved_card(hr, "clash.b@example.com", "Clash B")
+    _post(hr, a + "/edit", a + "/edit", full_name="Clash A", email="clash.b@example.com")
+    assert "already has another card" in hr.get(a + "/edit").text
+
+
+def _submitted_card(hr, email, name):
+    r = _post(hr, "/hr/invite", "/hr/invite", full_name=name, email=email)
+    emp_url = r.headers["location"]
+    link = re.search(r"http://testserver(/f/[A-Za-z0-9_\-]+)", OUTBOX[-1].html).group(1)
+    form = hr.get(link)
+    hr.post(link, data={"csrf_token": _csrf(form.text), "job_title": "Analyst", "mobile": "+971500000010",
+                        "consent": "1"}, files={"photo": ("p.jpg", _photo(), "image/jpeg")})
+    return emp_url
+
+
+def test_card_revoked_before_approval_can_be_restored_and_approved():
+    hr = hr_client()
+    emp_url = _submitted_card(hr, "stuck@example.com", "Stuck Person")
+    emp_id = emp_url.rsplit("/", 1)[-1]
+    _post(hr, emp_url + "/revoke", emp_url, reason="add office phone")
+    assert "Stuck Person" in hr.get("/hr/qr/archived").text
+    assert "Restore for review" in hr.get(emp_url).text
+    # restore from the Archived page -> back to Pending review, lands on the employee page
+    r = _post(hr, f"/hr/employees/{emp_id}/restore", "/hr/qr/archived")
+    assert r.headers["location"] == emp_url
+    page = hr.get(emp_url).text
+    assert "Pending review" in page and "Card restored" in page
+    _post(hr, emp_url + "/approve", emp_url)
+    assert "Stuck Person" in hr.get("/hr/qr").text
+
+
+def test_invited_card_revoked_then_restored_gets_new_link():
+    hr = hr_client()
+    r = _post(hr, "/hr/invite", "/hr/invite", full_name="Never Filled", email="neverfilled@example.com")
+    emp_url = r.headers["location"]
+    _post(hr, emp_url + "/revoke", emp_url, reason="oops")
+    OUTBOX.clear()
+    _post(hr, emp_url + "/reactivate", emp_url)
+    assert OUTBOX and OUTBOX[-1].to == ["neverfilled@example.com"] and "/f/" in OUTBOX[-1].html
+
+
+def test_every_link_on_hr_and_portal_pages_works(domains):
+    """Click-check: every same-site link and button target on the key pages answers without an error."""
+    hr = hr_client()
+    approved = _approved_card(hr, "links@seara.example.com", "Link Checker")
+    submitted = _submitted_card(hr, "links2@example.com", "Link Pending")
+    archived = _approved_card(hr, "links3@example.com", "Link Archived")
+    _post(hr, archived + "/revoke", archived, reason="left")
+    emp = TestClient(app)
+    signup(emp, "links@seara.example.com", name="Link Checker")
+    skip = ("/hr/logout", "/me/logout", "/static/", "/hr/login/microsoft", "/me/login/microsoft")
+    for client, pages in ((hr, ["/hr", "/hr/qr", "/hr/qr/archived", approved, submitted, archived,
+                                approved + "/edit", approved + "/design", "/hr/requests", "/hr/audit"]),
+                          (emp, ["/me", "/me/notifications"])):
+        for page in pages:
+            html = client.get(page).text
+            hrefs = set(re.findall(r'href="(/[^"#]*)"', html))
+            for href in sorted(h for h in hrefs if not h.startswith(skip)):
+                r = client.get(href.replace("&amp;", "&"), follow_redirects=True)
+                assert r.status_code < 400, (page, href, r.status_code)
+            # every POST form on the page points at a route that exists
+            # (posted without a CSRF token, so nothing changes: an existing route answers 400, a missing one 404/405)
+            for action in set(re.findall(r'<form[^>]*method="post"[^>]*action="(/[^"]+)"', html)):
+                r = TestClient(app).post(action, data={}, follow_redirects=False)
+                assert r.status_code not in (404, 405), (page, action, r.status_code)

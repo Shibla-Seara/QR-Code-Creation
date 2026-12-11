@@ -98,12 +98,13 @@
         {% endif %}
         {% if emp.status == 'revoked' and is_admin %}
           <form method="post" action="/hr/employees/{{ emp.id }}/reactivate"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-            <button class="btn" type="submit">Reactivate card</button></form>
+            <button class="btn" type="submit">{% if emp.approved_at %}Reactivate card{% elif emp.submitted_at %}Restore for review{% else %}Restore and resend form{% endif %}</button></form>
         {% endif %}
       </div>
       {% if emp.status != 'revoked' and is_admin %}
       <details style="margin-top:1rem">
         <summary style="color:var(--danger)">Revoke card (employee left, card replaced, etc.)</summary>
+        <p class="small muted" style="margin:.5rem 0 0">To ask for changes, use <strong>Reject</strong> instead: the employee gets a link to fix and resubmit.</p>
         <form method="post" action="/hr/employees/{{ emp.id }}/revoke" style="margin-top:.75rem">
           <input type="hidden" name="csrf_token" value="{{ csrf }}">
           <input type="text" name="reason" maxlength="300" placeholder="Reason (internal)">

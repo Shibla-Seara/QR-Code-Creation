@@ -2,7 +2,7 @@
 import logging
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -274,29 +274,70 @@ def revoke(db: Session, emp: Employee, actor: str, reason: str | None) -> None:
     wallet.set_google_pass_state(emp, active=False)
 
 
-def reactivate(db: Session, emp: Employee, actor: str) -> None:
+def reactivate(db: Session, emp: Employee, actor: str) -> str:
+    """Bring a revoked card back. Returns a message for HR.
+
+    - Was approved before: live again with the same QR code.
+    - Revoked while still in review (never approved): back to "Pending review" if the employee had
+      submitted their details (HR can approve or reject it), otherwise a fresh form link is sent.
+    """
     _require(emp, Status.REVOKED)
-    if not emp.approved_at:
-        raise WorkflowError("This card was never approved; send a new invite instead.")
-    clash = db.scalar(select(Employee).where(Employee.email == emp.email, Employee.id != emp.id,
+    clash = db.scalar(select(Employee).where(func.lower(Employee.email) == emp.email.lower(), Employee.id != emp.id,
                                              Employee.status != Status.REVOKED.value))
     if clash:
         raise WorkflowError("Another active record exists for this email.")
-    emp.status = Status.APPROVED.value
     emp.revoke_reason = None
-    audit(db, emp, actor, "reactivated")
-    notify.employee(db, emp.email, "Your e-business card is active again", None, "/me", "success")
+    if emp.approved_at:
+        emp.status = Status.APPROVED.value
+        audit(db, emp, actor, "reactivated")
+        notify.employee(db, emp.email, "Your e-business card is active again", None, "/me", "success")
+        db.commit()
+        from . import wallet
+        wallet.set_google_pass_state(emp, active=True)
+        return "Card reactivated. The QR code works again."
+    if emp.submitted_at:
+        emp.status = Status.SUBMITTED.value
+        audit(db, emp, actor, "reactivated", "restored to pending review")
+        db.commit()
+        return "Card restored to Pending review. Approve it, or reject it with a reason so the employee can fix it."
+    emp.status = Status.INVITED.value
+    inv = _new_invite(db, emp, "initial")
+    audit(db, emp, actor, "reactivated", "new form link sent")
+    notify.employee(db, emp.email, "Your e-business card form is ready",
+                    "Fill in your details and upload a photo. HR will review your card.", "/me", "action")
     db.commit()
-    from . import wallet
-    wallet.set_google_pass_state(emp, active=True)
+    _send_invite_email(emp, inv)
+    return "Card restored and a new form link was emailed to the employee."
 
 
 HR_EDITABLE = ("full_name", "full_name_ar", "job_title", "job_title_ar", "department", "employee_code",
                "phone", "mobile", "whatsapp", "website", "address") + SOCIAL_FIELDS
 
 
+def change_email(db: Session, emp: Employee, new_email: str, actor: str = "system") -> bool:
+    """Move a card to another email (e.g. personal -> organization email). QR link stays the same.
+
+    Returns True if the email changed. The employee then sees the card when they sign in with the new email.
+    """
+    new_email = (new_email or "").strip().lower()
+    if not new_email or new_email == emp.email:
+        return False
+    if "@" not in new_email or len(new_email) > 255 or " " in new_email:
+        raise WorkflowError("Enter a valid work email.")
+    clash = db.scalar(select(Employee).where(func.lower(Employee.email) == new_email, Employee.id != emp.id,
+                                             Employee.status != Status.REVOKED.value))
+    if clash:
+        raise WorkflowError(f"{new_email} already has another card ({clash.full_name}, {clash.status_enum.label}).")
+    old = emp.email
+    emp.email = new_email
+    audit(db, emp, actor, "email_changed", f"{old} -> {new_email}")
+    return True
+
+
 def hr_edit(db: Session, emp: Employee, actor: str, data: dict, photo: tuple[bytes, str] | None) -> None:
     changes = []
+    if "email" in data and change_email(db, emp, data["email"], actor):
+        changes.append("email")
     for key in HR_EDITABLE:
         if key not in data:
             continue
@@ -321,7 +362,9 @@ def hr_edit(db: Session, emp: Employee, actor: str, data: dict, photo: tuple[byt
 # ---------------------------------------------------------------- employee requests
 
 def active_card(db: Session, email: str) -> Employee | None:
-    return db.scalar(select(Employee).where(Employee.email == email.lower(), Employee.status != Status.REVOKED.value)
+    # Case-insensitive, so a card stored as "Name@Company.com" still matches the signed-in email
+    email = (email or "").strip().lower()
+    return db.scalar(select(Employee).where(func.lower(Employee.email) == email, Employee.status != Status.REVOKED.value)
                      .order_by(Employee.created_at.desc()))
 
 

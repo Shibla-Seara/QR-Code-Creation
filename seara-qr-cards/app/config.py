@@ -38,7 +38,9 @@ class Settings:
     brand_accent: str = field(default_factory=lambda: os.getenv("BRAND_ACCENT", "#FFE600"))  # Seara yellow
     # Seara orange, Pantone 021 C (R255 G83 B0). Used for every generated business card:
     # the public card page background, the QR download frame and the wallet pass.
-    page_color: str = field(default_factory=lambda: os.getenv("PAGE_COLOR", "#FF5300"))
+    # Set with CARD_COLOR. The older PAGE_COLOR variable is ignored on purpose, so a value left over
+    # from an earlier deployment can't turn the cards red again.
+    page_color: str = field(default_factory=lambda: os.getenv("CARD_COLOR", "#FF5300"))
     brand_logo: str = field(default_factory=lambda: os.getenv("BRAND_LOGO", "brand/seara-logo.png"))  # under app/static
 
     # Company social media, shown as "Follow <company>" on every card (leave blank to hide)

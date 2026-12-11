@@ -60,6 +60,15 @@ def _run(request: Request, fn, ok_message: str, *args, **kwargs) -> bool:
         return False
 
 
+def _reactivate(request: Request, db: Session, emp: Employee, actor: str) -> bool:
+    try:
+        flash(request, workflow.reactivate(db, emp, actor))
+        return True
+    except workflow.WorkflowError as exc:
+        flash(request, str(exc), "error")
+        return False
+
+
 # ---------------------------------------------------------------- dashboard
 
 @router.get("", response_class=HTMLResponse)
@@ -208,7 +217,7 @@ def revoke(request: Request, emp_id: int, reason: str = Form(""),
 @router.post("/employees/{emp_id}/reactivate")
 def reactivate(request: Request, emp_id: int, user: dict = Depends(require_admin), db: Session = Depends(get_db)):
     emp = _get(db, emp_id)
-    _run(request, workflow.reactivate, "Card reactivated.", db, emp, user["email"])
+    _reactivate(request, db, emp, user["email"])
     return _back(emp_id)
 
 
@@ -229,7 +238,7 @@ async def edit_submit(request: Request, emp_id: int, photo: UploadFile | None = 
                       user: dict = Depends(require_admin), db: Session = Depends(get_db)):
     emp = _get(db, emp_id)
     form = await request.form()
-    data = {k: str(v) for k, v in form.items() if k in workflow.HR_EDITABLE}
+    data = {k: str(v) for k, v in form.items() if k in workflow.HR_EDITABLE or k == "email"}
     try:
         processed = process_photo(await photo.read()) if photo and photo.filename else None
         workflow.hr_edit(db, emp, user["email"], data, processed)
@@ -300,7 +309,8 @@ def archive(request: Request, emp_id: int, user: dict = Depends(require_admin), 
 @router.post("/employees/{emp_id}/restore")
 def restore(request: Request, emp_id: int, user: dict = Depends(require_admin), db: Session = Depends(get_db)):
     emp = _get(db, emp_id)
-    _run(request, workflow.reactivate, f"{emp.full_name}'s QR code is active again.", db, emp, user["email"])
+    if _reactivate(request, db, emp, user["email"]) and emp.status != Status.APPROVED.value:
+        return _back(emp_id)  # restored to review / re-invited: HR's next step is on the employee page
     return RedirectResponse("/hr/qr/archived", status_code=303)
 
 
@@ -374,7 +384,17 @@ def requests_page(request: Request, user: dict = Depends(require_user), db: Sess
                          .order_by(CardRequest.created_at)).all()
     recent = db.scalars(select(CardRequest).where(CardRequest.status != "pending")
                         .order_by(CardRequest.decided_at.desc()).limit(30)).all()
-    return templates.TemplateResponse(request, "hr/requests.html", _ctx(request, user, pending=pending, recent=recent))
+    # A "new card" request from someone whose card exists under another email (e.g. personal address):
+    # show HR the likely match so they can move it instead of creating a duplicate.
+    matches = {}
+    for r in pending:
+        if r.kind == "new" and r.full_name:
+            matches[r.id] = db.scalars(select(Employee).where(
+                func.lower(Employee.full_name) == r.full_name.strip().lower(),
+                func.lower(Employee.email) != r.email.lower(),
+                Employee.status != Status.REVOKED.value).limit(3)).all()
+    return templates.TemplateResponse(request, "hr/requests.html", _ctx(request, user, pending=pending, recent=recent,
+                                                                        matches=matches))
 
 
 def _get_request(db: Session, req_id: int) -> CardRequest:

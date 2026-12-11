@@ -36,7 +36,7 @@ Passwords are stored as salted scrypt hashes. Five wrong passwords lock the acco
 
 ## Branding
 
-Generated business cards use Seara orange `#FF5300` (Pantone 021 C): the card page background, icons and the frame around downloaded QR codes and wallet passes. The Seara logo sits just above the profile photo. Change it with `PAGE_COLOR`.
+Generated business cards use Seara orange `#FF5300` (Pantone 021 C): the card page background, icons and the frame around downloaded QR codes and wallet passes. The Seara logo sits just above the profile photo. Change it with `CARD_COLOR` (the old `PAGE_COLOR` variable is ignored, so delete it from Railway).
 
 ## Tech stack
 Python 3.12 · FastAPI · SQLAlchemy · PostgreSQL · Jinja2 · segno (QR codes) · Pillow · MSAL and Microsoft Graph

@@ -61,7 +61,7 @@
         {% if is_admin %}
           <form method="post" action="/hr/employees/{{ e.id }}/{{ 'restore' if archived else 'archive' }}" style="margin:0">
             <input type="hidden" name="csrf_token" value="{{ csrf }}">
-            {% if archived %}<button type="submit">Restore to active</button>
+            {% if archived %}<button type="submit">{{ "Restore to active" if e.approved_at else "Restore for review" }}</button>
             {% else %}<button type="submit" class="danger" onclick="return confirm('Archive this QR code? Scanning it will show a no-longer-active page until you restore it.')">Archive</button>{% endif %}
           </form>
         {% endif %}

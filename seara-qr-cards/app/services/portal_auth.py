@@ -33,10 +33,10 @@ def may_sign_in(db: Session, email: str) -> bool:
     domain = email.rsplit("@", 1)[-1]
     if domain in settings.employee_email_domains:
         return True
-    known = db.scalar(select(func.count()).select_from(Employee).where(Employee.email == email))
+    known = db.scalar(select(func.count()).select_from(Employee).where(func.lower(Employee.email) == email))
     if known:
         return True
-    return bool(db.scalar(select(func.count()).select_from(CardRequest).where(CardRequest.email == email)))
+    return bool(db.scalar(select(func.count()).select_from(CardRequest).where(func.lower(CardRequest.email) == email)))
 
 
 def send_code(db: Session, email: str) -> bool:

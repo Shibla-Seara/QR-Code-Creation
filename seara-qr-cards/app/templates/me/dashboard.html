@@ -18,10 +18,13 @@
         <div class="alert warn">Your request was sent on {{ pending_new.created_at|dt }}. HR will review it, and you'll get a notification and an email with your card form.</div>
       {% else %}
         <p class="muted">Ask HR for one. Once they accept, you'll get a form to add your photo and details.</p>
+        <div class="alert warn small">Already have a QR code? It's probably registered under a different email.
+          Send this form with a message such as “I already have a card under my old email”, and HR will move it to
+          <strong>{{ me.email }}</strong>. Your QR code stays the same.</div>
         <form method="post" action="/me/request">
           <input type="hidden" name="csrf_token" value="{{ csrf }}">
           <div class="row">
-            <div><label for="full_name">Full name *</label><input type="text" id="full_name" name="full_name" required maxlength="150"></div>
+            <div><label for="full_name">Full name *</label><input type="text" id="full_name" name="full_name" required maxlength="150" value="{{ me.name if me.name != me.email else '' }}"></div>
             <div><label for="department">Department</label><input type="text" id="department" name="department" maxlength="120"></div>
           </div>
           <div class="row">
