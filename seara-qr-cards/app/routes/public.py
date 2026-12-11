@@ -8,7 +8,8 @@ from ..db import get_db
 from ..models import Employee, Status
 from ..security import client_ip, csrf_token, form_limiter, verify_csrf
 from ..services import wallet, workflow
-from ..services.cards import PhotoError, build_vcard, process_photo, qr_png, qr_svg, vcard_filename, whatsapp_link
+from ..services.cards import (PhotoError, build_vcard, design_of, process_photo, qr_png, qr_svg, vcard_filename,
+                              whatsapp_link)
 from ..templating import templates
 
 router = APIRouter()
@@ -120,8 +121,8 @@ def card_qr(slug: str, fmt: str, db: Session = Depends(get_db)):
     if emp.status_enum != Status.APPROVED:
         raise HTTPException(404)
     if fmt == "svg":
-        return Response(qr_svg(emp.public_url), media_type="image/svg+xml")
-    return Response(qr_png(emp.public_url, scale=12), media_type="image/png")
+        return Response(qr_svg(emp.public_url, dark=design_of(emp)[0]), media_type="image/svg+xml")
+    return Response(qr_png(emp.public_url, scale=12, dark=design_of(emp)[0]), media_type="image/png")
 
 
 @router.get("/c/{slug}/wallet/apple.pkpass")

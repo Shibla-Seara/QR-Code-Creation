@@ -10,7 +10,7 @@ from ..models import (REJECTION_REASONS, SOCIAL_FIELD, SOCIAL_PLATFORMS, AuditLo
                       Status, utcnow)
 from ..templating import render
 from . import mailer, notify
-from .cards import build_vcard, qr_card_png, vcard_filename
+from .cards import build_vcard, employee_qr_card_png, vcard_filename
 
 
 log = logging.getLogger("workflow")
@@ -172,7 +172,7 @@ def approve(db: Session, emp: Employee, actor: str) -> None:
 
 def send_card_email(emp: Employee) -> bool:
     from . import wallet
-    png = qr_card_png(emp.public_url, emp.full_name, scale=12)
+    png = employee_qr_card_png(emp, scale=12)
     attachments = [
         mailer.Attachment("qr-inline.png", png, "image/png", content_id="qrcode"),
         mailer.Attachment(f"QR - {emp.full_name}.png", png, "image/png"),

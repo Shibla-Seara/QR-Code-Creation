@@ -1,20 +1,37 @@
 {% extends "me/_base.html" %}
 {% block page_title %}Sign in{% endblock %}
 {% block content %}
-<div style="max-width:440px;margin:3rem auto">
+<div class="auth-box">
   <div class="panel">
     <h1>Employee sign-in</h1>
     <p class="muted">See your e-business card, download your QR code, or ask HR for a new card.</p>
     {% if settings.sso_enabled %}
       <p><a class="btn block" href="/me/login/microsoft">Sign in with Microsoft</a></p>
-      <p class="small muted" style="text-align:center">or get a code by email</p>
+      <p class="small muted" style="text-align:center">or</p>
     {% endif %}
+    <div class="seg" role="tablist">
+      <a href="/me/login" class="{% if mode != 'code' %}on{% endif %}" role="tab">Email &amp; password</a>
+      <a href="/me/login?mode=code" class="{% if mode == 'code' %}on{% endif %}" role="tab">Email me a code</a>
+    </div>
+    {% if mode == 'code' %}
     <form method="post" action="/me/login">
       <input type="hidden" name="csrf_token" value="{{ csrf }}">
-      <label for="email">Work email</label>
-      <input type="email" id="email" name="email" required autocomplete="email" placeholder="name@company.com">
+      <label for="email">Organization email</label>
+      <input type="email" id="email" name="email" required autocomplete="email" placeholder="name@{{ settings.employee_email_domains[0] if settings.employee_email_domains else 'company.com' }}" value="{{ last_email }}">
       <p style="margin-top:1rem"><button class="btn block" type="submit">Email me a sign-in code</button></p>
     </form>
+    {% else %}
+    <form method="post" action="/me/login/password">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label for="email">Organization email</label>
+      <input type="email" id="email" name="email" required autocomplete="username" placeholder="name@{{ settings.employee_email_domains[0] if settings.employee_email_domains else 'company.com' }}" value="{{ last_email }}">
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" required autocomplete="current-password">
+      <p class="small" style="text-align:right;margin:.35rem 0 0"><a href="/me/forgot">Forgot password?</a></p>
+      <p style="margin-top:1rem"><button class="btn block" type="submit">Sign in</button></p>
+    </form>
+    {% endif %}
+    <p class="small muted" style="text-align:center;margin-bottom:0">New here? <a href="/me/signup"><strong>Create an account</strong></a></p>
   </div>
   <p class="small muted" style="text-align:center">HR team? <a href="/hr/login">HR sign-in</a></p>
 </div>

@@ -51,7 +51,7 @@ def _png(img: Image.Image) -> bytes:
 
 
 def _initial_icon(size: int) -> bytes:
-    img = Image.new("RGB", (size, size), _hex_to_rgb(settings.brand_color))
+    img = Image.new("RGB", (size, size), _hex_to_rgb(settings.page_color))
     draw = ImageDraw.Draw(img)
     letter = (settings.company_name or "S")[0].upper()
     try:
@@ -98,7 +98,7 @@ def _apple_signing_material():
 
 
 def _apple_pass_json(emp: Employee) -> dict:
-    r, g, b = _hex_to_rgb(settings.brand_color)
+    r, g, b = _hex_to_rgb(settings.page_color)
     website = emp.website or settings.company_website
     address = emp.address or settings.company_address
     aux = []
@@ -208,7 +208,7 @@ def _google_object(emp: Employee) -> dict:
         "state": "ACTIVE",
         "cardTitle": _localized(settings.company_name),
         "header": _localized(emp.full_name),
-        "hexBackgroundColor": settings.brand_color,
+        "hexBackgroundColor": settings.page_color,
         "barcode": {"type": "QR_CODE", "value": emp.public_url, "alternateText": "Scan to save my contact"},
         "textModulesData": text,
         "linksModuleData": {"uris": links},

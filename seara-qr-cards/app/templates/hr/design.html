@@ -1,0 +1,35 @@
+{% extends "hr/_base.html" %}
+{% set active = 'qr-active' %}
+{% block page_title %}Edit design{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>QR design: {{ emp.full_name }}</h1>
+  <a class="btn ghost" href="/hr/qr">Back to QR codes</a>
+</div>
+<div class="design-grid">
+  <form class="panel" method="post" action="/hr/employees/{{ emp.id }}/design">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <h2>Code colour</h2>
+    <div class="swatches">
+      {% for hex, label in qr_colors.items() %}
+      <label><input type="radio" name="qr_color" value="{{ hex }}" {% if hex == dark %}checked{% endif %}>
+        <span class="sw" style="background:{{ hex }}"></span>{{ label }}</label>
+      {% endfor %}
+    </div>
+    <h2 style="margin-top:1.25rem">Frame colour</h2>
+    <div class="swatches">
+      {% for hex, label in frame_colors.items() %}
+      <label><input type="radio" name="frame_color" value="{{ hex }}" {% if hex|upper == frame|upper %}checked{% endif %}>
+        <span class="sw" style="background:{{ hex }}"></span>{{ label }}</label>
+      {% endfor %}
+    </div>
+    <p class="small muted" style="margin-top:1rem">The QR code always opens the same card link, so printed codes keep working. Only colours change.</p>
+    <p><button class="btn" type="submit">Save design</button>
+      <a class="btn ghost" href="/hr/employees/{{ emp.id }}/qr.png">Download PNG</a></p>
+  </form>
+  <div class="panel preview" style="text-align:center">
+    <img src="/hr/employees/{{ emp.id }}/qr-preview.png?v={{ emp.updated_at.timestamp()|int if emp.updated_at else 0 }}" alt="Current QR design">
+    <p class="small muted" style="margin:.5rem 0 0">Current design</p>
+  </div>
+</div>
+{% endblock %}

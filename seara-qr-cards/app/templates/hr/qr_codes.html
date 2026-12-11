@@ -1,0 +1,86 @@
+{% extends "hr/_base.html" %}
+{% from "_icons.html" import icon %}
+{% set active = 'qr-archived' if archived else 'qr-active' %}
+{% block page_title %}{{ "Archived" if archived else "Active" }} QR codes{% endblock %}
+{% block content %}
+{% set base = '/hr/qr/archived' if archived else '/hr/qr' %}
+<div class="page-head">
+  <h1 style="display:flex;align-items:center;gap:.6rem"><span style="width:28px;display:inline-flex">{{ icon('archive' if archived else 'chart') }}</span>
+    {{ "Archived" if archived else "Active" }} QR codes ({{ archived_count if archived else active_count }})</h1>
+</div>
+
+<form class="qr-toolbar" method="get" action="{{ base }}">
+  <div class="qr-search"><span class="ic">{{ icon('search') }}</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="Search QR code" aria-label="Search QR code"></div>
+  <button class="btn" type="submit">Search</button>
+  <span class="spacer"></span>
+  <select name="sort" aria-label="Sort" onchange="this.form.submit()">
+    {% for key, (label, _) in sorts.items() %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <a class="btn green" href="/hr/invite">{{ icon('plus') }} Create QR code</a>
+</form>
+
+<p class="small muted" style="margin:-.5rem 0 1rem">
+  {% if archived %}<a href="/hr/qr">Active ({{ active_count }})</a> · <strong>Archived ({{ archived_count }})</strong>
+  {% else %}<strong>Active ({{ active_count }})</strong> · <a href="/hr/qr/archived">Archived ({{ archived_count }})</a>{% endif %}
+  {% if q %} · {{ total }} result{{ "" if total == 1 else "s" }} for “{{ q }}” · <a href="{{ base }}">Clear</a>{% endif %}
+</p>
+
+{% if cards %}
+<div class="qr-grid">
+  {% for e in cards %}
+  <article class="qr-item">
+    <div class="qr-side">
+      <img src="/hr/employees/{{ e.id }}/qr-preview.png?v={{ e.updated_at.timestamp()|int if e.updated_at else 0 }}" alt="QR code for {{ e.full_name }}" loading="lazy">
+      <a class="btn outline sm" href="/hr/employees/{{ e.id }}" title="Card views and contact saves">{{ icon('bars') }} {{ e.scan_count }} Scan{{ "" if e.scan_count == 1 else "s" }}</a>
+      {% if not archived %}<a class="btn green sm" href="/hr/employees/{{ e.id }}/qr.png">{{ icon('download') }} Download</a>{% endif %}
+    </div>
+    <div class="qr-body">
+      <div class="qr-type">{{ icon('idcard') }} Profile card</div>
+      <a class="qr-name" href="{{ '/hr/employees/%d/edit'|format(e.id) if is_admin and not archived else '/hr/employees/%d'|format(e.id) }}"><span>{{ e.full_name }}</span>{% if is_admin and not archived %}{{ icon('edit') }}{% endif %}</a>
+      <div class="qr-meta">Updated {{ e.updated_at|dt }}{% if e.department %} · {{ e.department }}{% endif %}</div>
+      <ul class="qr-links">
+        <li>{% if archived %}<span>{{ icon('link') }}{{ e.public_url|replace('https://', '')|replace('http://', '') }}</span>
+            {% else %}<a href="{{ e.public_url }}" target="_blank" rel="noopener">{{ icon('link') }}{{ e.public_url|replace('https://', '')|replace('http://', '') }}</a>{% endif %}</li>
+        {% if is_admin and not archived %}
+        <li><a href="/hr/employees/{{ e.id }}/edit">{{ icon('edit') }}Edit content</a></li>
+        <li><a href="/hr/employees/{{ e.id }}/design">{{ icon('palette') }}Edit design</a></li>
+        {% endif %}
+      </ul>
+      {% if archived %}<div class="qr-archived-note">Archived{% if e.revoke_reason %}: {{ e.revoke_reason }}{% endif %}. Scanning shows a “no longer active” page.</div>{% endif %}
+    </div>
+    <details class="qr-menu">
+      <summary aria-label="More actions">{{ icon('dots') }}</summary>
+      <div class="menu">
+        <a href="/hr/employees/{{ e.id }}">Open details</a>
+        {% if not archived %}
+          <a href="{{ e.public_url }}" target="_blank" rel="noopener">View card</a>
+          <a href="/hr/employees/{{ e.id }}/qr.png">Download PNG</a>
+          <a href="/hr/employees/{{ e.id }}/qr.svg">Download SVG (print)</a>
+        {% endif %}
+        {% if is_admin %}
+          <form method="post" action="/hr/employees/{{ e.id }}/{{ 'restore' if archived else 'archive' }}" style="margin:0">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            {% if archived %}<button type="submit">Restore to active</button>
+            {% else %}<button type="submit" class="danger" onclick="return confirm('Archive this QR code? Scanning it will show a no-longer-active page until you restore it.')">Archive</button>{% endif %}
+          </form>
+        {% endif %}
+      </div>
+    </details>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="panel"><p class="muted" style="margin:0">
+  {% if q %}No {{ "archived" if archived else "active" }} QR codes match “{{ q }}”.
+  {% elif archived %}No archived QR codes. Archived codes appear here and can be restored.
+  {% else %}No active QR codes yet. A QR code becomes active when HR approves an employee's card. <a href="/hr/invite">Invite an employee</a>.{% endif %}
+</p></div>
+{% endif %}
+<script>
+  // close other open "more" menus when one opens, and when clicking elsewhere
+  document.addEventListener('click', function (ev) {
+    document.querySelectorAll('details.qr-menu[open]').forEach(function (d) { if (!d.contains(ev.target)) d.removeAttribute('open'); });
+  });
+</script>
+{% endblock %}

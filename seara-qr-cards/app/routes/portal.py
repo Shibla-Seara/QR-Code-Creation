@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..models import CardRequest, Status
-from ..security import client_ip, csrf_token, login_limiter, verify_csrf
-from ..services import notify, portal_auth, workflow
-from ..services.cards import build_vcard, qr_card_png, qr_svg, vcard_filename, whatsapp_link
+from ..security import RateLimiter, client_ip, csrf_token, login_limiter, verify_csrf
+from ..services import accounts, notify, portal_auth, workflow
+from ..services.cards import build_vcard, employee_qr_card_png, employee_qr_svg, vcard_filename, whatsapp_link
 from ..templating import templates
 
 router = APIRouter(prefix="/me", dependencies=[Depends(verify_csrf)])
@@ -45,8 +45,132 @@ def _ctx(request: Request, db: Session, me: dict | None, **extra) -> dict:
 def login_page(request: Request, db: Session = Depends(get_db)):
     if current_employee(request):
         return RedirectResponse("/me", status_code=303)
-    return templates.TemplateResponse(request, "me/login.html", _ctx(request, db, None))
+    return templates.TemplateResponse(request, "me/login.html", _ctx(
+        request, db, None, last_email=request.session.pop("last_email", ""),
+        mode=request.query_params.get("mode", "password")))
 
+
+account_limiter = RateLimiter(limit=10, window_seconds=900)  # per email, on top of the per-IP limit
+
+
+def _start_session(request: Request, db: Session, email: str, name: str | None, method: str) -> RedirectResponse:
+    card = workflow.active_card(db, email)
+    request.session.pop("pending_email", None)
+    request.session.pop("signup_email", None)
+    request.session.pop("reset_email", None)
+    request.session["employee"] = {"email": email, "name": card.full_name if card else (name or email)}
+    workflow.audit(db, card, email, "employee_login", method)
+    db.commit()
+    return RedirectResponse("/me", status_code=303)
+
+
+@router.post("/login/password")
+def login_password(request: Request, email: str = Form(...), password: str = Form(...),
+                   db: Session = Depends(get_db)):
+    login_limiter.check(client_ip(request))
+    email = accounts.normalize_email(email)
+    account_limiter.check(email)
+    try:
+        acct = accounts.authenticate(db, email, password)
+    except accounts.AccountError as exc:
+        _flash(request, str(exc), "error")
+        request.session["last_email"] = email
+        return RedirectResponse("/me/login", status_code=303)
+    return _start_session(request, db, acct.email, acct.full_name, "password")
+
+
+# ---------------------------------------------------------------- sign up
+
+@router.get("/signup", response_class=HTMLResponse)
+def signup_page(request: Request, db: Session = Depends(get_db)):
+    if current_employee(request):
+        return RedirectResponse("/me", status_code=303)
+    return templates.TemplateResponse(request, "me/signup.html", _ctx(
+        request, db, None, form=request.session.pop("signup_form", {})))
+
+
+@router.post("/signup")
+def signup_submit(request: Request, full_name: str = Form(""), email: str = Form(""), password: str = Form(""),
+                  confirm_password: str = Form(""), db: Session = Depends(get_db)):
+    login_limiter.check(client_ip(request))
+    try:
+        email = accounts.start_signup(db, full_name, email, password, confirm_password)
+    except accounts.AccountError as exc:
+        db.rollback()
+        _flash(request, str(exc), "error")
+        request.session["signup_form"] = {"full_name": full_name[:150], "email": email[:255]}
+        return RedirectResponse("/me/signup", status_code=303)
+    request.session["signup_email"] = email
+    return RedirectResponse("/me/signup/verify", status_code=303)
+
+
+@router.get("/signup/verify", response_class=HTMLResponse)
+def signup_verify_page(request: Request, db: Session = Depends(get_db)):
+    email = request.session.get("signup_email")
+    if not email:
+        return RedirectResponse("/me/signup", status_code=303)
+    return templates.TemplateResponse(request, "me/verify.html", _ctx(
+        request, db, None, email=email, action="/me/signup/verify",
+        heading="Confirm your email", button="Confirm and sign in", back="/me/signup", back_label="Start again"))
+
+
+@router.post("/signup/verify")
+def signup_verify_submit(request: Request, code: str = Form(...), db: Session = Depends(get_db)):
+    login_limiter.check(client_ip(request))
+    email = request.session.get("signup_email")
+    if not email:
+        return RedirectResponse("/me/signup", status_code=303)
+    try:
+        acct = accounts.finish_signup(db, email, code)
+    except accounts.AccountError as exc:
+        _flash(request, str(exc), "error")
+        return RedirectResponse("/me/signup/verify", status_code=303)
+    _flash(request, "Your account is ready. Next time, sign in with your email and password.")
+    return _start_session(request, db, acct.email, acct.full_name, "sign-up")
+
+
+# ---------------------------------------------------------------- forgot password
+
+@router.get("/forgot", response_class=HTMLResponse)
+def forgot_page(request: Request, db: Session = Depends(get_db)):
+    return templates.TemplateResponse(request, "me/forgot.html", _ctx(request, db, None))
+
+
+@router.post("/forgot")
+def forgot_submit(request: Request, email: str = Form(...), db: Session = Depends(get_db)):
+    login_limiter.check(client_ip(request))
+    email = accounts.normalize_email(email)
+    if accounts.get(db, email):
+        portal_auth.send_code(db, email)  # outcome deliberately not revealed
+    request.session["reset_email"] = email
+    return RedirectResponse("/me/reset", status_code=303)
+
+
+@router.get("/reset", response_class=HTMLResponse)
+def reset_page(request: Request, db: Session = Depends(get_db)):
+    email = request.session.get("reset_email")
+    if not email:
+        return RedirectResponse("/me/forgot", status_code=303)
+    return templates.TemplateResponse(request, "me/reset.html", _ctx(request, db, None, email=email))
+
+
+@router.post("/reset")
+def reset_submit(request: Request, code: str = Form(""), password: str = Form(""), confirm_password: str = Form(""),
+                 db: Session = Depends(get_db)):
+    login_limiter.check(client_ip(request))
+    email = request.session.get("reset_email")
+    if not email:
+        return RedirectResponse("/me/forgot", status_code=303)
+    try:
+        acct = accounts.reset_password(db, email, code, password, confirm_password)
+    except accounts.AccountError as exc:
+        _flash(request, str(exc), "error")
+        return RedirectResponse("/me/reset", status_code=303)
+    _flash(request, "Password changed. You're signed in.")
+    return _start_session(request, db, acct.email, acct.full_name, "password reset")
+
+
+# ---------------------------------------------------------------- email code
 
 @router.post("/login")
 def login_send_code(request: Request, email: str = Form(...), db: Session = Depends(get_db)):
@@ -74,12 +198,8 @@ def verify_submit(request: Request, code: str = Form(...), db: Session = Depends
     if not portal_auth.verify_code(db, email, code):
         _flash(request, "That code is wrong or has expired. Check the latest email, or request a new code.", "error")
         return RedirectResponse("/me/verify", status_code=303)
-    request.session.pop("pending_email", None)
-    card = workflow.active_card(db, email)
-    request.session["employee"] = {"email": email, "name": card.full_name if card else email}
-    workflow.audit(db, card, email, "employee_login", "email code")
-    db.commit()
-    return RedirectResponse("/me", status_code=303)
+    acct = accounts.get(db, email)
+    return _start_session(request, db, email, acct.full_name if acct else None, "email code")
 
 
 @router.get("/login/microsoft")
@@ -172,14 +292,14 @@ def my_photo(me: dict = Depends(require_employee), db: Session = Depends(get_db)
 @router.get("/qr.png")
 def my_qr_png(me: dict = Depends(require_employee), db: Session = Depends(get_db)):
     card = _my_card(db, me)
-    return Response(qr_card_png(card.public_url, card.full_name, scale=20), media_type="image/png",
+    return Response(employee_qr_card_png(card, scale=20), media_type="image/png",
                     headers={"Content-Disposition": 'attachment; filename="My QR code.png"'})
 
 
 @router.get("/qr.svg")
 def my_qr_svg(me: dict = Depends(require_employee), db: Session = Depends(get_db)):
     card = _my_card(db, me)
-    return Response(qr_svg(card.public_url), media_type="image/svg+xml",
+    return Response(employee_qr_svg(card), media_type="image/svg+xml",
                     headers={"Content-Disposition": 'attachment; filename="My QR code.svg"'})
 
 

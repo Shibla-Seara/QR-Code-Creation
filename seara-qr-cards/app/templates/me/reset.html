@@ -1,0 +1,22 @@
+{% extends "me/_base.html" %}
+{% block page_title %}New password{% endblock %}
+{% block content %}
+<div class="auth-box">
+  <div class="panel">
+    <h1>Set a new password</h1>
+    <p class="muted">If <strong>{{ email }}</strong> has an account, we've sent it a 6-digit code. It expires in 10 minutes.</p>
+    <form method="post" action="/me/reset">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label for="code">Code from the email</label>
+      <input type="text" id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code"
+             pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
+      <label for="password">New password</label>
+      <input type="password" id="password" name="password" required minlength="{{ settings.min_password_length }}" autocomplete="new-password">
+      <label for="confirm_password">Confirm new password</label>
+      <input type="password" id="confirm_password" name="confirm_password" required autocomplete="new-password">
+      <p style="margin-top:1rem"><button class="btn block" type="submit">Save password and sign in</button></p>
+    </form>
+    <p class="small muted" style="text-align:center;margin-bottom:0"><a href="/me/forgot">Send a new code</a></p>
+  </div>
+</div>
+{% endblock %}

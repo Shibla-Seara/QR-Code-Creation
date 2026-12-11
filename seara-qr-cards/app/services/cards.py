@@ -100,15 +100,37 @@ def qr_png(url: str, scale: int = 12, dark: str | None = None, with_logo: bool =
     return _to_png(_qr_image(url, scale, dark or "#000000", with_logo))
 
 
-def qr_card_png(url: str, name: str, scale: int = 16) -> bytes:
-    """Print/share-ready QR: logo in the centre, framed in the brand colour, name underneath."""
-    code = _qr_image(url, scale, "#000000", True)
+# QR design choices offered on the HR "Edit design" page. Code colours are all dark enough
+# (contrast >= 7:1 on white) to scan reliably; frames are Seara brand colours.
+QR_COLORS = {"#000000": "Black", "#1F2A44": "Navy", "#7A1E00": "Dark orange", "#B4000D": "Seara red"}
+FRAME_COLORS = {"#FF5300": "Seara orange", "#E30613": "Seara red", "#1D2433": "Charcoal", "#00A46C": "Green"}
+
+
+def design_of(emp: Employee) -> tuple[str, str]:
+    """(code colour, frame colour) for an employee, falling back to the defaults."""
+    dark = emp.qr_color if emp.qr_color in QR_COLORS else "#000000"
+    frame = emp.frame_color if emp.frame_color in FRAME_COLORS else settings.page_color
+    return dark, frame
+
+
+def employee_qr_card_png(emp: Employee, scale: int = 16) -> bytes:
+    dark, frame = design_of(emp)
+    return qr_card_png(emp.public_url, emp.full_name, scale=scale, dark=dark, frame_color=frame)
+
+
+def employee_qr_svg(emp: Employee) -> bytes:
+    return qr_svg(emp.public_url, dark=design_of(emp)[0])
+
+
+def qr_card_png(url: str, name: str, scale: int = 16, dark: str = "#000000", frame_color: str | None = None) -> bytes:
+    """Print/share-ready QR: logo in the centre, framed in Seara orange, name underneath."""
+    code = _qr_image(url, scale, dark, True)
     frame = max(24, scale * 3)
     caption_h = scale * 9
     w, h = code.width + 2 * frame, code.height + 2 * frame + caption_h
     card = Image.new("RGB", (w, h), (255, 255, 255))
     draw = ImageDraw.Draw(card)
-    draw.rounded_rectangle((0, 0, w - 1, h - 1), radius=frame * 2, fill=_hex(settings.brand_color))
+    draw.rounded_rectangle((0, 0, w - 1, h - 1), radius=frame * 2, fill=_hex(frame_color or settings.page_color))
     draw.rounded_rectangle((frame, frame, frame + code.width, frame + code.height), radius=frame,
                            fill=(255, 255, 255))
     card.paste(code, (frame, frame))

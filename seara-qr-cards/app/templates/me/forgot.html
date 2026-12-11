@@ -1,0 +1,17 @@
+{% extends "me/_base.html" %}
+{% block page_title %}Forgot password{% endblock %}
+{% block content %}
+<div class="auth-box">
+  <div class="panel">
+    <h1>Forgot your password?</h1>
+    <p class="muted">Enter your organization email. If you have an account, we'll email you a code to set a new password.</p>
+    <form method="post" action="/me/forgot">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label for="email">Organization email</label>
+      <input type="email" id="email" name="email" required autocomplete="email">
+      <p style="margin-top:1rem"><button class="btn block" type="submit">Email me a code</button></p>
+    </form>
+    <p class="small muted" style="text-align:center;margin-bottom:0"><a href="/me/login">Back to sign-in</a></p>
+  </div>
+</div>
+{% endblock %}

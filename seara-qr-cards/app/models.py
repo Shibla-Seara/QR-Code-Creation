@@ -86,6 +86,10 @@ class Employee(Base):
     flagged_fields: Mapped[str | None] = mapped_column(String(300), nullable=True)  # comma separated
     revoke_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
+    # QR design (HR "Edit design"); empty = defaults (black code, Seara orange frame)
+    qr_color: Mapped[str | None] = mapped_column(String(9), nullable=True)
+    frame_color: Mapped[str | None] = mapped_column(String(9), nullable=True)
+
     scan_count: Mapped[int] = mapped_column(Integer, default=0)
     vcard_downloads: Mapped[int] = mapped_column(Integer, default=0)
 
@@ -240,6 +244,25 @@ class LoginCode(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EmployeeAccount(Base):
+    """Employee portal account: organization email + password (created on the sign-up page).
+
+    The password is stored only as a salted scrypt hash. The account can be used once the
+    employee has proved they own the mailbox with a one-time email code (verified_at).
+    """
+    __tablename__ = "employee_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(150))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

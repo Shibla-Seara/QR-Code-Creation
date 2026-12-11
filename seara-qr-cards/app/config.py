@@ -36,7 +36,9 @@ class Settings:
         "COMPANY_ADDRESS", "725 Sheikh Zayed Rd AC01, Office 206-209, Dubai, United Arab Emirates"))
     brand_color: str = field(default_factory=lambda: os.getenv("BRAND_COLOR", "#E30613"))  # Seara red
     brand_accent: str = field(default_factory=lambda: os.getenv("BRAND_ACCENT", "#FFE600"))  # Seara yellow
-    page_color: str = field(default_factory=lambda: os.getenv("PAGE_COLOR", "#E9430F"))  # card page background (orange)
+    # Seara orange, Pantone 021 C (R255 G83 B0). Used for every generated business card:
+    # the public card page background, the QR download frame and the wallet pass.
+    page_color: str = field(default_factory=lambda: os.getenv("PAGE_COLOR", "#FF5300"))
     brand_logo: str = field(default_factory=lambda: os.getenv("BRAND_LOGO", "brand/seara-logo.png"))  # under app/static
 
     # Company social media, shown as "Follow <company>" on every card (leave blank to hide)
@@ -51,6 +53,8 @@ class Settings:
     # Employee portal: who may sign in with an email code (comma-separated domains).
     # People who already have a card or request can always sign in with their own email.
     employee_email_domains: list[str] = field(default_factory=lambda: _list("EMPLOYEE_EMAIL_DOMAINS"))
+    # Minimum length for employee account passwords (sign-up page)
+    min_password_length: int = field(default_factory=lambda: int(os.getenv("MIN_PASSWORD_LENGTH", "8")))
 
     # Workflow rules
     invite_valid_hours: int = field(default_factory=lambda: int(os.getenv("INVITE_VALID_HOURS", "72")))
@@ -60,9 +64,11 @@ class Settings:
     # HR access
     hr_admin_emails: list[str] = field(default_factory=lambda: _list("HR_ADMIN_EMAILS"))
     hr_approver_emails: list[str] = field(default_factory=lambda: _list("HR_APPROVER_EMAILS"))
-    # Break-glass local login (use until Microsoft SSO is configured; disable afterwards)
-    local_admin_email: str = field(default_factory=lambda: os.getenv("LOCAL_ADMIN_EMAIL", "").strip().lower())
-    local_admin_password: str = field(default_factory=lambda: os.getenv("LOCAL_ADMIN_PASSWORD", ""))
+    # HR team login: one shared email + one password for the whole HR team (HR_EMAIL / HR_PASSWORD).
+    # LOCAL_ADMIN_EMAIL / LOCAL_ADMIN_PASSWORD are still read for older deployments.
+    local_admin_email: str = field(default_factory=lambda: (
+        os.getenv("HR_EMAIL") or os.getenv("LOCAL_ADMIN_EMAIL", "")).strip().lower())
+    local_admin_password: str = field(default_factory=lambda: os.getenv("HR_PASSWORD") or os.getenv("LOCAL_ADMIN_PASSWORD", ""))
 
     # Microsoft Entra ID (SSO + Graph mail)
     azure_tenant_id: str = field(default_factory=lambda: os.getenv("AZURE_TENANT_ID", ""))

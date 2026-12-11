@@ -21,6 +21,23 @@ An in-house platform for employee digital business cards. HR invites an employee
 - **Admin** (`HR_ADMIN_EMAILS`): everything, including edit, revoke, reactivate, grant another attempt, audit log and export.
 - **Approver** (`HR_APPROVER_EMAILS`): invite, review, approve or reject, resend links and QR emails.
 
+## Sign-in
+
+| Who | How |
+|---|---|
+| **HR team** (`/hr/login`) | One shared email and password for the whole HR team, set with `HR_EMAIL` and `HR_PASSWORD` (the older `LOCAL_ADMIN_EMAIL` / `LOCAL_ADMIN_PASSWORD` names still work). Microsoft sign-in is offered too when it's configured |
+| **Employees** (`/me/login`) | **Email and password**: employees create an account on `/me/signup` with their organization email (`EMPLOYEE_EMAIL_DOMAINS`) and confirm it with a 6-digit email code. **Forgot password** (`/me/forgot`) resets it with an email code. The passwordless **email code** sign-in and Microsoft sign-in still work |
+
+Passwords are stored as salted scrypt hashes. Five wrong passwords lock the account for 15 minutes, and sign-in attempts are rate limited per IP and per email.
+
+## QR code library
+
+`/hr/qr` (Active) and `/hr/qr/archived` (Archived) list every card as a tile: the framed QR code, scan count, Download (PNG, or SVG for print from the ⋮ menu), the card link, **Edit content** (card details) and **Edit design** (code and frame colours; the QR link never changes, so printed codes keep working). Search by name, email, department or title and sort by created, updated, name or scans. **Archive** deactivates the card (scanning shows a "no longer active" page) and moves it to Archived, where **Restore** brings it back.
+
+## Branding
+
+Generated business cards use Seara orange `#FF5300` (Pantone 021 C): the card page background, icons and the frame around downloaded QR codes and wallet passes. The Seara logo sits just above the profile photo. Change it with `PAGE_COLOR`.
+
 ## Tech stack
 Python 3.12 · FastAPI · SQLAlchemy · PostgreSQL · Jinja2 · segno (QR codes) · Pillow · MSAL and Microsoft Graph
 
@@ -33,7 +50,7 @@ Photos and QR codes are stored in or generated from PostgreSQL, so no file stora
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-export LOCAL_ADMIN_EMAIL=you@example.com LOCAL_ADMIN_PASSWORD=choose-a-password   # Windows: set ...
+export HR_EMAIL=hr@example.com HR_PASSWORD=choose-a-password   # Windows: set ...
 uvicorn app.main:app --reload
 ```
 Open http://localhost:8000/hr. With `MAIL_BACKEND=console`, emails are logged to the terminal instead of sent. Copy the form link from the employee page in the HR panel.
@@ -53,7 +70,7 @@ Run the tests with `pytest -q`.
    - `SECRET_KEY` = a long random string (`python -c "import secrets; print(secrets.token_urlsafe(48))"`)
    - `BASE_URL` = the final public URL, e.g. `https://cards.searafoodsme.com`
    - `HR_ADMIN_EMAILS`, `HR_APPROVER_EMAILS`, `HR_NOTIFY_EMAIL`
-   - Before SSO is set up, set `LOCAL_ADMIN_EMAIL` and `LOCAL_ADMIN_PASSWORD` too
+   - Set `HR_EMAIL` and `HR_PASSWORD` (the HR team's shared login) and `EMPLOYEE_EMAIL_DOMAINS` (e.g. `searafoodsme.com`)
 5. **Domain:** go to **Settings → Networking → Custom Domain**, add `cards.searafoodsme.com`, then create the CNAME record Railway shows at your DNS provider. Railway issues the SSL certificate automatically.
    - **Choose the final domain before printing any QR codes.** The QR contains `BASE_URL`, so changing it later breaks codes that are already printed.
 6. Deploy. Check `https://cards.searafoodsme.com/health`, which should return `{"status":"ok"}`.

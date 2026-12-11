@@ -43,7 +43,7 @@ def login_local(request: Request, email: str = Form(...), password: str = Form(.
     if not ok:
         return RedirectResponse("/hr/login?error=Invalid+email+or+password", status_code=303)
     request.session.clear()
-    request.session["user"] = {"email": settings.local_admin_email, "name": "Local admin"}
+    request.session["user"] = {"email": settings.local_admin_email, "name": "HR team"}
     audit(db, None, settings.local_admin_email, "login", "local")
     db.commit()
     return RedirectResponse("/hr", status_code=303)

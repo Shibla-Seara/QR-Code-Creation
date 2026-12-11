@@ -2,6 +2,7 @@
 {% set website = emp.website or settings.company_website %}
 {% set address = emp.address or settings.company_address %}
 <div class="card-wrap">
+  <div class="card-logo"><span><img src="/static/{{ settings.brand_logo }}" alt="{{ settings.company_name }}"></span></div>
   <div class="card">
     {% if emp.photo %}<img class="photo" src="{{ photo_url }}" alt="Photo of {{ emp.full_name }}">{% else %}<div class="photo"></div>{% endif %}
     <div class="name">{{ emp.full_name }}</div>

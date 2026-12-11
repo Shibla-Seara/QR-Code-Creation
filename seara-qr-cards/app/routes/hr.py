@@ -11,7 +11,8 @@ from ..db import get_db
 from ..models import REJECTION_REASONS, AuditLog, CardRequest, Employee, Status
 from ..security import ROLE_ADMIN, csrf_token, require_admin, require_user, verify_csrf
 from ..services import notify, workflow
-from ..services.cards import PhotoError, process_photo, qr_card_png, qr_png, qr_svg
+from ..services.cards import (FRAME_COLORS, QR_COLORS, PhotoError, design_of, employee_qr_card_png,
+                              employee_qr_svg, process_photo)
 from ..templating import templates
 
 router = APIRouter(prefix="/hr", dependencies=[Depends(verify_csrf)])
@@ -153,9 +154,9 @@ def employee_qr(emp_id: int, fmt: str, user: dict = Depends(require_user), db: S
     emp = _get(db, emp_id)
     name = emp.full_name.replace('"', "")
     if fmt == "svg":
-        return Response(qr_svg(emp.public_url), media_type="image/svg+xml",
+        return Response(employee_qr_svg(emp), media_type="image/svg+xml",
                         headers={"Content-Disposition": f'attachment; filename="QR - {name}.svg"'})
-    return Response(qr_card_png(emp.public_url, emp.full_name, scale=20), media_type="image/png",
+    return Response(employee_qr_card_png(emp, scale=20), media_type="image/png",
                     headers={"Content-Disposition": f'attachment; filename="QR - {name}.png"'})
 
 
@@ -238,6 +239,93 @@ async def edit_submit(request: Request, emp_id: int, photo: UploadFile | None = 
         db.rollback()
         flash(request, str(exc), "error")
         return RedirectResponse(f"/hr/employees/{emp_id}/edit", status_code=303)
+
+
+# ---------------------------------------------------------------- QR code library (Active / Archived)
+
+QR_SORTS = {
+    "created": ("Last created", Employee.created_at.desc()),
+    "updated": ("Last updated", Employee.updated_at.desc()),
+    "name": ("Name A-Z", Employee.full_name.asc()),
+    "scans": ("Most scans", Employee.scan_count.desc()),
+}
+
+
+def _qr_list(request: Request, user: dict, db: Session, archived: bool, q: str | None, sort: str | None):
+    status = Status.REVOKED if archived else Status.APPROVED
+    sort = sort if sort in QR_SORTS else "created"
+    stmt = select(Employee).where(Employee.status == status.value)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Employee.full_name.ilike(like), Employee.email.ilike(like),
+                              Employee.department.ilike(like), Employee.job_title.ilike(like),
+                              Employee.slug.ilike(like)))
+    cards = db.scalars(stmt.order_by(QR_SORTS[sort][1]).limit(500)).all()
+    counts = dict(db.execute(select(Employee.status, func.count())
+                             .where(Employee.status.in_([Status.APPROVED.value, Status.REVOKED.value]))
+                             .group_by(Employee.status)).all())
+    return templates.TemplateResponse(request, "hr/qr_codes.html", _ctx(
+        request, user, cards=cards, archived=archived, q=q or "", sort=sort, sorts=QR_SORTS,
+        active_count=counts.get(Status.APPROVED.value, 0), archived_count=counts.get(Status.REVOKED.value, 0),
+        total=len(cards)))
+
+
+@router.get("/qr", response_class=HTMLResponse)
+def qr_active(request: Request, q: str | None = None, sort: str | None = None,
+              user: dict = Depends(require_user), db: Session = Depends(get_db)):
+    return _qr_list(request, user, db, archived=False, q=q, sort=sort)
+
+
+@router.get("/qr/archived", response_class=HTMLResponse)
+def qr_archived(request: Request, q: str | None = None, sort: str | None = None,
+                user: dict = Depends(require_user), db: Session = Depends(get_db)):
+    return _qr_list(request, user, db, archived=True, q=q, sort=sort)
+
+
+@router.get("/employees/{emp_id}/qr-preview.png")
+def qr_preview(emp_id: int, user: dict = Depends(require_user), db: Session = Depends(get_db)):
+    """Small framed QR for the QR code library (shown inline, not downloaded)."""
+    return Response(employee_qr_card_png(_get(db, emp_id), scale=5), media_type="image/png",
+                    headers={"Cache-Control": "private, max-age=300"})
+
+
+@router.post("/employees/{emp_id}/archive")
+def archive(request: Request, emp_id: int, user: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    emp = _get(db, emp_id)
+    _run(request, workflow.revoke, f"{emp.full_name}'s QR code was archived. Scanning it now shows a "
+         "'no longer active' page.", db, emp, user["email"], "Archived from QR codes")
+    return RedirectResponse("/hr/qr", status_code=303)
+
+
+@router.post("/employees/{emp_id}/restore")
+def restore(request: Request, emp_id: int, user: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    emp = _get(db, emp_id)
+    _run(request, workflow.reactivate, f"{emp.full_name}'s QR code is active again.", db, emp, user["email"])
+    return RedirectResponse("/hr/qr/archived", status_code=303)
+
+
+@router.get("/employees/{emp_id}/design", response_class=HTMLResponse)
+def design_page(request: Request, emp_id: int, user: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    emp = _get(db, emp_id)
+    dark, frame = design_of(emp)
+    return templates.TemplateResponse(request, "hr/design.html", _ctx(
+        request, user, emp=emp, dark=dark, frame=frame, qr_colors=QR_COLORS, frame_colors=FRAME_COLORS))
+
+
+@router.post("/employees/{emp_id}/design")
+def design_submit(request: Request, emp_id: int, qr_color: str = Form(""), frame_color: str = Form(""),
+                  user: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    emp = _get(db, emp_id)
+    qr_color, frame_color = qr_color.upper(), frame_color.upper()
+    if qr_color not in QR_COLORS or frame_color not in FRAME_COLORS:
+        flash(request, "Pick one of the colours shown.", "error")
+        return RedirectResponse(f"/hr/employees/{emp_id}/design", status_code=303)
+    emp.qr_color = None if qr_color == "#000000" else qr_color
+    emp.frame_color = None if frame_color == settings.page_color.upper() else frame_color
+    workflow.audit(db, emp, user["email"], "design_changed", f"code {QR_COLORS[qr_color]}, frame {FRAME_COLORS[frame_color]}")
+    db.commit()
+    flash(request, "Design saved. Downloads and emails use the new colours; the QR content is unchanged.")
+    return RedirectResponse(f"/hr/employees/{emp_id}/design", status_code=303)
 
 
 # ---------------------------------------------------------------- audit & export
